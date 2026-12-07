@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { KeyboardEvent, FocusEvent } from "react";
 import type { Difficulty } from "../Interfaces/Interfaces";
+import "./TypingPractice.css";
 
 const easy: Difficulty = {
   difficultyLevel: "easy",
@@ -19,9 +19,9 @@ const extreme: Difficulty = {
   alphabetPool: "abcdefghijklmnopqrstuvwxyz1234567890",
 };
 
-  function createRound(difficultyPool: string) {
+  function createRound(difficultyPool: string, count: number) {
     const aplhabetSelection = Array.from(
-      { length: 20 },
+      { length: count },
       () =>
         difficultyPool[
           Math.floor(Math.random() * difficultyPool.length)
@@ -35,65 +35,75 @@ const extreme: Difficulty = {
 
 export default function TypingPractice() {
   const [difficulty, setDifficulty] = useState(medium);
-  const [round, setRound] = useState(createRound(difficulty.alphabetPool));
+  const [round, setRound] = useState(() => createRound(medium.alphabetPool, 1));
+  const lettersRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [correctCount, setCorrectCount] = useState(0);
   const [wrongCount, setWrongCount] = useState(0);
   const attemptedCount = wrongCount + correctCount;
-  const newLettersButton = useRef<HTMLButtonElement>(null);
+  const composingRef = useRef(false);
 
-  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (
-      event.repeat ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.altKey ||
-      event.nativeEvent.isComposing ||
-      !/^[a-z0-9]$/i.test(event.key)
-    )
-      return;
+  useEffect(() => {
+    const container = lettersRef.current;
+    if (!container) return;
 
-    event.preventDefault();
-    const key = event.key.toLowerCase();
-    if (key === round.letters.at(0)) {
-      setCorrectCount((prev) => prev + 1);
-    } else {
-      setWrongCount((prev) => prev + 1);
+    const observer = new ResizeObserver(() => {
+      const cell = container.firstElementChild;
+      if (!cell) return;
+      const cellWidth = cell.getBoundingClientRect().width;
+      if (cellWidth === 0) return;
+      const count = Math.max(1, Math.floor(container.clientWidth / cellWidth));
+      const extraLetters = createRound(difficulty.alphabetPool, count).letters;
+
+      setRound((current) => {
+        if (current.letters.length >= count) return current;
+        return {
+          letters:[...current.letters, ...extraLetters.slice(0, count - current.letters.length)],
+        };
+      });
+    });
+
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [difficulty.alphabetPool]);
+
+  function consumeInput(input: HTMLInputElement) {
+    const keys = input.value.toLowerCase().match(/[a-z0-9]/g) ?? [];
+    input.value = "";
+    if (keys.length === 0) return;
+
+    const letters = [...round.letters];
+    let correct = 0;
+    for (const key of keys) {
+      if (key === letters[0]) correct += 1;
+      letters.shift();
+      letters.push(difficulty.alphabetPool[Math.floor(Math.random() * difficulty.alphabetPool.length)]);
     }
-
-    const letter = difficulty.alphabetPool[Math.floor(Math.random() * difficulty.alphabetPool.length)];
-    setRound((current) => ({
-      letters: [...current.letters.slice(1), letter]
-    }));
-    // if(isLastLetter){
-    //   restart()
-    // }
+    setCorrectCount((previous) => previous + correct);
+    setWrongCount((previous) => previous + keys.length - correct);
+    setRound({ letters });
   }
 
   function updateDifficuly(difficultySelection: Difficulty){
     setDifficulty(difficultySelection)
-    setRound(createRound(difficultySelection.alphabetPool))
+    setRound(createRound(difficultySelection.alphabetPool, round.letters.length))
     setWrongCount(0);
     setCorrectCount(0);
+    inputRef.current?.focus();
   }
 
 
   function restart() {
-    setRound(createRound(difficulty.alphabetPool));
+    setRound(createRound(difficulty.alphabetPool, round.letters.length));
     inputRef.current?.focus();
     setWrongCount(0);
     setCorrectCount(0);
   }
 
-  function refocus(event: FocusEvent<HTMLInputElement>) {
-    if (event.relatedTarget !== newLettersButton.current) {
-      inputRef.current?.focus();
-    }
-  }
-
   return (
-    <main>
-      <div role="group" aria-label="Difficulty">
+    <main className="typing-practice">
+      <header className="practice-header">
+      <div className="difficulty-controls" role="group" aria-label="Difficulty">
         <button type="button" onClick={() => updateDifficuly(easy)}>
           Easy
         </button>{" "}
@@ -108,23 +118,20 @@ export default function TypingPractice() {
         </button>
       </div>
       <h1>Typing practice {difficulty.difficultyLevel}</h1>
-      <div
-        style={{
-          fontFamily: "monospace",
-          fontSize: "2rem",
-          marginBlock: "1rem",
-        }}
-      >
+      </header>
+      <section className="practice-area" aria-label="Typing practice">
+      <div className="letter-fall-space" aria-hidden="true">
+        <p className="falling-letter" key={attemptedCount}>
+          {round.letters[0]}
+        </p>
+      </div>
+      <div className="letter-queue" ref={lettersRef}>
         {round.letters.map((letter, index) => {
           return (
             <span
               key={index}
               aria-label={`${letter}`}
-              style={{
-                display: "inline-block",
-                marginRight: "0.5rem",
-                textDecoration: index === 0 ? "underline" : undefined,
-              }}
+              className={index === 0 ? "practice-letter target-letter" : "practice-letter"}
             >
               {letter}
             </span>
@@ -132,24 +139,47 @@ export default function TypingPractice() {
         })}
       </div>
         <input
+          className="practice-input"
           ref={inputRef}
           type="text"
-          value=""
-          readOnly
           autoComplete="off"
-          onKeyDown={handleKeyDown}
-          aria-describedby="typing-result"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          onKeyDown={(event) => {
+            if (event.repeat && event.key.length === 1 && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+            }
+          }}
+          onChange={(event) => {
+            if (!composingRef.current) consumeInput(event.currentTarget);
+          }}
+          onCompositionStart={() => { composingRef.current = true; }}
+          onCompositionEnd={(event) => {
+            composingRef.current = false;
+            consumeInput(event.currentTarget);
+          }}
+          aria-label="Typing practice input"
+          aria-describedby="typing-instructions typing-target"
           autoFocus
-          onBlur={refocus}
-          placeholder={round.letters.toString().replaceAll(",", "")}
         />
+        <p id="typing-instructions" className="visually-hidden">
+          Type the underlined letter. Letters and numbers count as attempts.
+          Use Tab to leave the typing area.
+        </p>
+        <p id="typing-target" className="visually-hidden">
+          Current letter: {round.letters[0]}
+        </p>
+      </section>
+      <footer className="practice-footer">
       <p id="typing-result" role="status">
         {correctCount} correct / {wrongCount} wrong / {attemptedCount}{" "}
         attempted
       </p>
-      <button ref={newLettersButton} type="button" onClick={restart}>
+      <button type="button" onClick={restart}>
         New letters
       </button>
+      </footer>
     </main>
   );
 }
