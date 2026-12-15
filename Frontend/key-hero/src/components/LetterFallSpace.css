@@ -1,0 +1,44 @@
+.letter-fall-space {
+  display: none;
+}
+
+@keyframes letter-fall {
+  from {
+    transform: translateY(0);
+  }
+
+  to {
+    /* transform: translateY(100cqh); */
+    transform: translateY(50cqh);
+  }
+}
+
+/* .practice-area:focus-within .letter-fall-space {
+  display: block;
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  container-type: size;
+  margin-left: calc(50% - var(--letter-width) / 2);
+} */
+
+.practice-area .letter-fall-space {
+  display: flex;
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  container-type: size;
+  margin-left: calc(50% - var(--letter-width) / 2);
+}
+
+.letter-fall-space .falling-letter {
+  top: 0;
+  width: var(--letter-width);
+  margin: 0;
+  font-family: monospace;
+  font-size: 2rem;
+  line-height: 1.5;
+  font-weight: bold;
+  color: brown;
+  animation: letter-fall 3s linear forwards;
+}

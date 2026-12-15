@@ -30,7 +30,7 @@
   padding-block: 1rem;
 }
 
-.practice-area:focus-within {
+/* .practice-area:focus-within {
   outline: 2px solid currentColor;
   outline-offset: -2px;
   border-radius: 0.5rem;
@@ -38,43 +38,16 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-}
+} */
 
-.letter-fall-space {
-  display: none;
-}
-
-@keyframes fall{
-  from{
-    transform: translateY(0);
-  }
-
-  to{
-    transform: translateY(100cqh)
-  }
-}
-
-.practice-area:focus-within .letter-fall-space {
-  display: block;
-  position: relative;
-  flex: 1 1 0;
-  min-height: 0;
-  container-type: size;
-  margin-left: calc(50% - var(--letter-width) / 2);
-  
-}
-
-.falling-letter {
-  position: absolute;
-  top: 0;
-  width: var(--letter-width);
-  margin: 0;
-  font-family: monospace;
-  font-size: 2rem;
-  line-height: 1.5;
-  font-weight: bold;
-  color: brown;
-  animation: fall 3s linear forwards;
+.practice-area {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+  border-radius: 0.5rem;
+  height: 50vh;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
 }
 
 .letter-queue {

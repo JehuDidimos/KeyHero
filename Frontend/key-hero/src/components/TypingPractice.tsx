@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Difficulty } from "../Interfaces/Interfaces";
+import LetterFallSpace from "./LetterFallSpace";
+import type { LetterFallSpaceReset } from "./LetterFallSpace";
 import "./TypingPractice.css";
 
 const easy: Difficulty = {
@@ -42,6 +44,7 @@ export default function TypingPractice() {
   const [wrongCount, setWrongCount] = useState(0);
   const attemptedCount = wrongCount + correctCount;
   const composingRef = useRef(false);
+  const letterFallSpaceRef = useRef<LetterFallSpaceReset>(null);
 
   useEffect(() => {
     const container = lettersRef.current;
@@ -77,6 +80,7 @@ export default function TypingPractice() {
     for (const key of keys) {
       if (key === letters[0]) correct += 1;
       letters.shift();
+      letterFallSpaceRef.current?.resetFallingLetters();
       letters.push(difficulty.alphabetPool[Math.floor(Math.random() * difficulty.alphabetPool.length)]);
     }
     setCorrectCount((previous) => previous + correct);
@@ -100,10 +104,15 @@ export default function TypingPractice() {
     setCorrectCount(0);
   }
 
+  function dropLetter(){
+    //letterFallSpaceRef.current?.resetFallingLetters();
+  }
+
   return (
     <main className="typing-practice">
       <header className="practice-header">
       <div className="difficulty-controls" role="group" aria-label="Difficulty">
+        <button type="button" onClick={dropLetter}>Remove falling letter</button>
         <button type="button" onClick={() => updateDifficuly(easy)}>
           Easy
         </button>{" "}
@@ -120,11 +129,9 @@ export default function TypingPractice() {
       <h1>Typing practice {difficulty.difficultyLevel}</h1>
       </header>
       <section className="practice-area" aria-label="Typing practice">
-      <div className="letter-fall-space" aria-hidden="true">
-        <p className="falling-letter" key={attemptedCount}>
-          {round.letters[0]}
-        </p>
-      </div>
+
+      <LetterFallSpace ref={letterFallSpaceRef} letterArray={round.letters} />
+      
       <div className="letter-queue" ref={lettersRef}>
         {round.letters.map((letter, index) => {
           return (
