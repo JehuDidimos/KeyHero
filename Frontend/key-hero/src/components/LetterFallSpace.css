@@ -1,44 +1,88 @@
-.letter-fall-space {
-  display: none;
-}
-
 @keyframes letter-fall {
-  from {
-    transform: translateY(0);
-  }
-
-  to {
-    /* transform: translateY(100cqh); */
-    transform: translateY(50cqh);
-  }
+  from { transform: translateY(-100%); }
+  to { transform: translateY(100cqh); }
 }
-
-/* .practice-area:focus-within .letter-fall-space {
-  display: block;
-  position: relative;
-  flex: 1 1 0;
-  min-height: 0;
-  container-type: size;
-  margin-left: calc(50% - var(--letter-width) / 2);
-} */
-
 .practice-area .letter-fall-space {
   display: flex;
   position: relative;
   flex: 1 1 0;
   min-height: 0;
   container-type: size;
+  /* Clip the entry edge while allowing letters to overlap the target row. */
+  overflow: visible;
+  clip-path: inset(0 0 -3rem 0);
+  z-index: 1;
+  pointer-events: none;
+  margin-top: -1rem;
   margin-left: calc(50% - var(--letter-width) / 2);
+  margin-right: var(--edge-space);
 }
-
 .letter-fall-space .falling-letter {
-  top: 0;
+  position: relative;
+  isolation: isolate;
+  flex: 0 0 var(--letter-width);
+  align-self: flex-start;
   width: var(--letter-width);
   margin: 0;
-  font-family: monospace;
+  text-align: center;
+  font-family: inherit;
   font-size: 2rem;
   line-height: 1.5;
   font-weight: bold;
-  color: brown;
-  animation: letter-fall 3s linear forwards;
+  color: #edc76b;
+  text-shadow: 0 0 20px #edc76b30;
+  --fall-duration: 3s;
+  --burn-duration: 1.2s;
+  animation: letter-fall var(--fall-duration) linear both;
+  animation-delay: var(--fall-delay);
+}
+
+.falling-letter::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 50%;
+  transform: translateX(-50%);
+  width: .35rem;
+  height: 7rem;
+  border-radius: 999px;
+  background: linear-gradient(to bottom, transparent, #edc76b25 35%, #edc76ba6);
+  z-index: -1;
+  animation: tail-consume var(--burn-duration) linear forwards;
+  animation-delay: calc(var(--fall-delay) + var(--fall-duration));
+}
+
+/* The lower end stays at the landing point as the trail feeds into it. */
+@keyframes tail-consume {
+  from { height: 7rem; }
+  to { height: 0; }
+}
+
+.falling-letter::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1.4rem;
+  height: 1.4rem;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff2ba80, #edc76b30 40%, transparent 70%);
+  z-index: -1;
+  opacity: 0;
+  animation: landing-glow var(--burn-duration) ease-out both;
+  animation-delay: calc(var(--fall-delay) + var(--fall-duration));
+}
+
+@keyframes landing-glow {
+  0% { opacity: 0; }
+  15%, 65% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.falling-letter-glyph {
+  /* Clear the trail around the glyph, then paint the gold fill on top. */
+  -webkit-text-stroke: 6px #10232f;
+  paint-order: stroke fill;
+  text-shadow: none;
 }

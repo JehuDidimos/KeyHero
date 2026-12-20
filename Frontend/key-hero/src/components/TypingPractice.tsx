@@ -1,27 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { Difficulty } from "../Interfaces/Interfaces";
 import LetterFallSpace from "./LetterFallSpace";
-import type { LetterFallSpaceReset } from "./LetterFallSpace";
+import DifficultyControls from "./DifficultyControls";
+import { defaultDifficulty } from "./difficulties";
 import "./TypingPractice.css";
 
-const easy: Difficulty = {
-  difficultyLevel: "easy",
-  alphabetPool: "asdfjkl",
-};
-const medium: Difficulty = {
-  difficultyLevel: "medium",
-  alphabetPool: "asdfghjklqweruiop",
-};
-const hard: Difficulty = {
-  difficultyLevel: "hard",
-  alphabetPool: "abcdefghijklmnopqrstuvwxyz",
-};
-const extreme: Difficulty = {
-  difficultyLevel: "extreme",
-  alphabetPool: "abcdefghijklmnopqrstuvwxyz1234567890",
-};
-
-  function createRound(difficultyPool: string, count: number) {
+  function createRound(difficultyPool: string, count: number, firstLetterId = 0) {
     const aplhabetSelection = Array.from(
       { length: count },
       () =>
@@ -31,20 +15,23 @@ const extreme: Difficulty = {
     );
 
     return {
-      letters: aplhabetSelection
+      letters: aplhabetSelection,
+      firstLetterId
     };
   }
 
 export default function TypingPractice() {
-  const [difficulty, setDifficulty] = useState(medium);
-  const [round, setRound] = useState(() => createRound(medium.alphabetPool, 1));
+  const [difficulty, setDifficulty] = useState(defaultDifficulty);
+  const [round, setRound] = useState(() => createRound(defaultDifficulty.alphabetPool, 1));
   const lettersRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [correctCount, setCorrectCount] = useState(0);
   const [wrongCount, setWrongCount] = useState(0);
   const attemptedCount = wrongCount + correctCount;
+  const accuracy = attemptedCount ? Math.round(correctCount / attemptedCount * 100) : 100;
+  const [lastCorrect, setLastCorrect] = useState<boolean | null>(null);
   const composingRef = useRef(false);
-  const letterFallSpaceRef = useRef<LetterFallSpaceReset>(null);
+
 
   useEffect(() => {
     const container = lettersRef.current;
@@ -61,6 +48,7 @@ export default function TypingPractice() {
       setRound((current) => {
         if (current.letters.length >= count) return current;
         return {
+          firstLetterId: current.firstLetterId,
           letters:[...current.letters, ...extraLetters.slice(0, count - current.letters.length)],
         };
       });
@@ -77,66 +65,61 @@ export default function TypingPractice() {
 
     const letters = [...round.letters];
     let correct = 0;
+    let finalKeyCorrect = false;
     for (const key of keys) {
-      if (key === letters[0]) correct += 1;
+      finalKeyCorrect = key === letters[0];
+      if (finalKeyCorrect) correct += 1;
       letters.shift();
-      letterFallSpaceRef.current?.resetFallingLetters();
+
       letters.push(difficulty.alphabetPool[Math.floor(Math.random() * difficulty.alphabetPool.length)]);
     }
     setCorrectCount((previous) => previous + correct);
+    setLastCorrect(finalKeyCorrect);
     setWrongCount((previous) => previous + keys.length - correct);
-    setRound({ letters });
+    setRound({ letters, firstLetterId: round.firstLetterId + keys.length });
   }
 
-  function updateDifficuly(difficultySelection: Difficulty){
+  function handleDifficultyChange(difficultySelection: Difficulty){
     setDifficulty(difficultySelection)
-    setRound(createRound(difficultySelection.alphabetPool, round.letters.length))
+    setRound(createRound(difficultySelection.alphabetPool, round.letters.length, round.firstLetterId + round.letters.length))
     setWrongCount(0);
     setCorrectCount(0);
+    setLastCorrect(null);
     inputRef.current?.focus();
   }
 
 
   function restart() {
-    setRound(createRound(difficulty.alphabetPool, round.letters.length));
+    setRound(createRound(difficulty.alphabetPool, round.letters.length, round.firstLetterId + round.letters.length));
     inputRef.current?.focus();
     setWrongCount(0);
     setCorrectCount(0);
+    setLastCorrect(null);
   }
 
-  function dropLetter(){
-    //letterFallSpaceRef.current?.resetFallingLetters();
-  }
+
 
   return (
     <main className="typing-practice">
       <header className="practice-header">
-      <div className="difficulty-controls" role="group" aria-label="Difficulty">
-        <button type="button" onClick={dropLetter}>Remove falling letter</button>
-        <button type="button" onClick={() => updateDifficuly(easy)}>
-          Easy
-        </button>{" "}
-        <button type="button" onClick={() => updateDifficuly(medium)}>
-          Medium
-        </button>{" "}
-        <button type="button" onClick={() => updateDifficuly(hard)}>
-          Hard
-        </button>{" "}
-        <button type="button" onClick={() => updateDifficuly(extreme)}>
-          Extreme
-        </button>
-      </div>
-      <h1>Typing practice {difficulty.difficultyLevel}</h1>
+      <div className="brand"><span className="brand-mark" aria-hidden="true">k<span>h</span></span><div><h1>keyhero</h1><p>find your flow</p></div></div>
+      <span className="header-note">a little deeper with every keystroke</span>
       </header>
+      <div className="practice-toolbar">
+      <span className="mode-label"><span aria-hidden="true">↓</span> letter rain</span>
+      <DifficultyControls difficulty={difficulty} onDifficultyChange={handleDifficultyChange} />
+      </div>
       <section className="practice-area" aria-label="Typing practice">
+      <div className="watermark" aria-hidden="true"><span>LET IT FLOW</span><span>↓</span></div>
+      {lastCorrect !== null && <span key={attemptedCount} className={`attempt-feedback ${lastCorrect ? "is-correct" : "is-wrong"}`} aria-hidden="true" />}
 
-      <LetterFallSpace ref={letterFallSpaceRef} letterArray={round.letters} />
+      <LetterFallSpace letterArray={round.letters} firstLetterId={round.firstLetterId} />
       
       <div className="letter-queue" ref={lettersRef}>
         {round.letters.map((letter, index) => {
           return (
             <span
-              key={index}
+              key={round.firstLetterId + index}
               aria-label={`${letter}`}
               className={index === 0 ? "practice-letter target-letter" : "practice-letter"}
             >
@@ -179,14 +162,17 @@ export default function TypingPractice() {
         </p>
       </section>
       <footer className="practice-footer">
-      <p id="typing-result" role="status">
-        {correctCount} correct / {wrongCount} wrong / {attemptedCount}{" "}
-        attempted
-      </p>
+      <div className="stats" id="typing-result" role="status">
+        <div><strong>{correctCount}</strong><span>correct</span></div>
+        <div><strong>{wrongCount}</strong><span>wrong</span></div>
+        <div><strong>{accuracy}<small>%</small></strong><span>accuracy</span></div>
+        <span className="visually-hidden">{attemptedCount} attempted</span>
+      </div>
       <button type="button" onClick={restart}>
-        New letters
+        <span aria-hidden="true">↻</span> new letters
       </button>
       </footer>
+      <div className="bottom-note"><span>stay present. keep typing.</span><span>type to begin · tab to navigate</span></div>
     </main>
   );
 }
