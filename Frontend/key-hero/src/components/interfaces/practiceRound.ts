@@ -1,3 +1,6 @@
+import { scoreAttempt } from "./scoring";
+import type { TimingJudgment } from "./timing";
+
 export const practiceGracePeriod = 0.4;
 
 /** Glyph top reaches the bottom crop at exactly the same instant as its deadline. */
@@ -23,16 +26,18 @@ export interface PracticeRound {
   correct: number;
   wrong: number;
   missed: number;
+  points: number;
   lastCorrect: boolean | null;
 }
 
 export function createPracticeRound(pool: string, count: number, firstLetterId = 0): PracticeRound {
   return { letters: Array.from({ length: count }, () => pool[Math.floor(Math.random() * pool.length)]),
-    firstLetterId, correct: 0, wrong: 0, missed: 0, lastCorrect: null };
+    firstLetterId, correct: 0, wrong: 0, missed: 0, points: 0, lastCorrect: null };
 }
 
 /** Resolve by stable ID so a delayed expiry cannot consume an already typed letter. */
-export function resolvePractice(round: PracticeRound, expiredIds: readonly number[], keys: readonly string[], pool: string): PracticeRound {
+export function resolvePractice(round: PracticeRound, expiredIds: readonly number[], keys: readonly string[], pool: string,
+  judgments: readonly Exclude<TimingJudgment, "miss">[] = []): PracticeRound {
   const expired = new Set(expiredIds);
   let missed = 0;
   while (missed < round.letters.length && expired.has(round.firstLetterId + missed)) missed++;
@@ -41,13 +46,15 @@ export function resolvePractice(round: PracticeRound, expiredIds: readonly numbe
   const append = () => letters.push(pool[Math.floor(Math.random() * pool.length)]);
   for (let i = 0; i < missed; i++) { letters.shift(); append(); }
   let correct = 0;
+  let points = round.points + missed * scoreAttempt(false, "miss");
   let lastCorrect = missed ? null : round.lastCorrect;
-  for (const key of keys) {
+  for (const [index, key] of keys.entries()) {
     lastCorrect = key === letters[0];
     correct += Number(lastCorrect);
+    points += scoreAttempt(lastCorrect, judgments[index] ?? "early");
     letters.shift(); append();
   }
   return { letters, firstLetterId: round.firstLetterId + missed + keys.length,
     correct: round.correct + correct, wrong: round.wrong + keys.length - correct,
-    missed: round.missed + missed, lastCorrect };
+    missed: round.missed + missed, points, lastCorrect };
 }

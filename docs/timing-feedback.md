@@ -26,4 +26,6 @@ out-of-window key into a hit. Holds display onset timing when pressed; hold
 completion and early-release accuracy remain separate from the onset grade.
 
 Letter accuracy and timing are independent: an incorrect character may display
-perfect timing while still incrementing wrong. No timing grades affect scores.
+perfect timing while still incrementing wrong. The round's shared scoring rules
+use these grades only for correct letters; wrong letters always cost 15 points.
+See `scoring.md` for rewards, penalties and hold completion rules.

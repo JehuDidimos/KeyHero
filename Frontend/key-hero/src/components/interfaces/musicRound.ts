@@ -1,4 +1,6 @@
 import type { ScheduledBeat } from "./rainPacing";
+import { scoreAttempt } from "./scoring";
+import { judgeTiming } from "./timing";
 
 export const musicHitWindow = 0.16; // Seconds early or late.
 
@@ -13,6 +15,8 @@ export interface MusicRound {
   correct: number;
   wrong: number;
   missed: number;
+  points: number;
+  pendingHoldPoints: (number | null)[];
 }
 
 export function createMusicRound(beats: readonly ScheduledBeat[], pool: string): MusicRound {
@@ -30,7 +34,8 @@ export function createMusicRound(beats: readonly ScheduledBeat[], pool: string):
   return {
     notes: beats.map((beat) => ({ ...beat, letter: pool[Math.floor(Math.random() * pool.length)] })),
     results: beats.map(() => "pending"),
-    nextIndex: 0, correct: 0, wrong: 0, missed: 0,
+    nextIndex: 0, correct: 0, wrong: 0, missed: 0, points: 0,
+    pendingHoldPoints: beats.map(() => null),
   };
 }
 
@@ -40,19 +45,24 @@ export function expireMusicNotes(round: MusicRound, time: number): MusicRound {
   const results = [...round.results];
   let missed = round.missed;
   let correct = round.correct;
+  let points = round.points;
+  const pendingHoldPoints = [...round.pendingHoldPoints];
   while (nextIndex < round.notes.length) {
     const note = round.notes[nextIndex];
     if (results[nextIndex] === "holding" && time >= note.endTime!) {
       results[nextIndex] = "hit"; correct++;
+      points += pendingHoldPoints[nextIndex] ?? 0;
+      pendingHoldPoints[nextIndex] = null;
     } else if (results[nextIndex] === "pending" && (time > note.hitTime + musicHitWindow || (note.endTime !== undefined && time >= note.endTime))) {
       results[nextIndex] = "missed"; missed++;
+      points += scoreAttempt(false, "miss");
     }
     const expired = note.endTime !== undefined ? time >= note.endTime : time > note.hitTime + musicHitWindow;
     if (!expired) break;
     nextIndex++;
   }
   if (nextIndex === round.nextIndex && missed === round.missed && correct === round.correct) return round;
-  return { ...round, results, nextIndex, missed, correct };
+  return { ...round, results, nextIndex, missed, correct, points, pendingHoldPoints };
 }
 
 export function judgeMusicKey(round: MusicRound, key: string, time: number): MusicRound {
@@ -61,12 +71,17 @@ export function judgeMusicKey(round: MusicRound, key: string, time: number): Mus
   const note = current.notes[index];
   if (!note) return current;
   if (current.results[index] !== "pending" || Math.abs(time - note.hitTime) > musicHitWindow) {
-    return { ...current, wrong: current.wrong + 1 };
+    return { ...current, wrong: current.wrong + 1, points: current.points + scoreAttempt(false, "miss") };
   }
   const correct = key === note.letter;
   const results = [...current.results];
   results[index] = correct ? (note.endTime !== undefined ? "holding" : "hit") : "wrong";
-  return { ...current, results, correct: current.correct + Number(correct && note.endTime === undefined), wrong: current.wrong + Number(!correct) };
+  const reward = scoreAttempt(correct, judgeTiming(time, note.hitTime));
+  const pendingHoldPoints = [...current.pendingHoldPoints];
+  const holdStarted = correct && note.endTime !== undefined;
+  if (holdStarted) pendingHoldPoints[index] = reward;
+  return { ...current, results, correct: current.correct + Number(correct && note.endTime === undefined), wrong: current.wrong + Number(!correct),
+    points: current.points + (holdStarted ? 0 : reward), pendingHoldPoints };
 }
 
 /** A hold scores once at its end; releasing its own key early fails it once. */
@@ -76,5 +91,7 @@ export function releaseMusicKey(round: MusicRound, key: string, time: number): M
   if (current.results[index] !== "holding" || current.notes[index]?.letter !== key) return current;
   const results = [...current.results];
   results[index] = "wrong";
-  return { ...current, results, wrong: current.wrong + 1 };
+  const pendingHoldPoints = [...current.pendingHoldPoints];
+  pendingHoldPoints[index] = null;
+  return { ...current, results, wrong: current.wrong + 1, pendingHoldPoints, points: current.points + scoreAttempt(false, "miss") };
 }

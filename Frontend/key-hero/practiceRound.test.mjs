@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
-import ts from "typescript";
+import { loadRuleModule } from "./scripts/load-typescript.mjs";
 
-const source = await readFile(new URL("./src/components/interfaces/practiceRound.ts", import.meta.url), "utf8");
-const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } });
-const { createPracticeRound, resolvePractice, expiredPracticeIds, samplePracticeExit } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { createPracticeRound, resolvePractice, expiredPracticeIds, samplePracticeExit } = await loadRuleModule("practiceRound");
 const start = () => ({ ...createPracticeRound("a", 3, 10), letters: ["a", "s", "d"] });
 
 test("the exit starts at the target, moves halfway in 0.2s, and finishes at the 0.4s deadline", () => {

@@ -1,7 +1,38 @@
 .timing-indicator{text-align: center;}
-.timing-indicator { min-height: 1.5rem; margin-bottom: .75rem; font-size: .9rem; color: var(--muted); }
-.timing-indicator[data-judgment="perfect"] { color: var(--accent); }
+.timing-indicator {position: relative; min-height: 1.5rem; margin-bottom: .75rem; font-size: .9rem; color: var(--muted); }
+.timing-indicator[data-judgment="perfect"] { color: var(--accent);}
 .timing-indicator[data-judgment="great"] { color: #78c6aa; }
 .timing-indicator[data-judgment="good"] { color: var(--secondary-accent); }
-.timing-indicator[data-judgment="early"], .timing-indicator[data-judgment="late"] { color: #edbc87; }
-.timing-indicator[data-judgment="miss"] { color: #ed8793; }
+.timing-indicator[data-judgment="early"], .timing-indicator[data-judgment="late"] {color: #edbc87; }
+.timing-indicator[data-judgment="miss"] { color: #ed8793;}
+.timing-indicator span {
+  position: absolute;
+  inset: auto 0 0;
+  display: block;
+  pointer-events: none;
+  margin: 0;
+  padding: 0;
+  line-height: 1;
+  font-size: .9rem;
+}
+
+/* The span's sequence key restarts this even when the same judgment repeats. */
+.timing-indicator[data-judgment] span {
+  animation: timing-grow-fade 1.4s ease-out forwards;
+}
+
+@keyframes timing-grow-fade {
+  0% { font-size: .9rem; opacity: 1; transform: translateY(0); }
+  100% { font-size: 2.2rem; opacity: 0; transform: translateY(-2.5rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timing-indicator[data-judgment] span {
+    animation: timing-fade .6s ease-out forwards;
+  }
+}
+
+@keyframes timing-fade {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}

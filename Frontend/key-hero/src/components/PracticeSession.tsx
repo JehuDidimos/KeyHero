@@ -30,7 +30,7 @@ export default function PracticeSession() {
       <p id="typing-target" className="visually-hidden">Current letter: {round.letters[0]}</p>
     </PracticeArea>
     <footer className="practice-footer">
-      <SessionStats id="typing-result" correct={round.correct} wrong={round.wrong} missed={round.missed} announceAttempts />
+      <SessionStats id="typing-result" correct={round.correct} wrong={round.wrong} missed={round.missed} points={round.points} announceAttempts />
       <button type="button" onClick={restart}><span aria-hidden="true">↻</span> new letters</button>
     </footer>
     <div className="bottom-note"><span>stay present. keep typing.</span><span>type to begin · tab to navigate</span></div>

@@ -22,11 +22,12 @@ const [SessionStats, LetterQueue, TypingInput, PracticeArea, ModeControls] = awa
 );
 
 test("shared stats count misses in accuracy but not in attempted keystrokes", () => {
-  const html = renderToStaticMarkup(createElement(SessionStats, { correct: 3, wrong: 1, missed: 2, announceAttempts: true }));
+  const html = renderToStaticMarkup(createElement(SessionStats, { correct: 3, wrong: 1, missed: 2, points: -15, announceAttempts: true }));
   assert.match(html, /50<small>%/);
   assert.match(html, /4 attempted/);
+  assert.match(html, /<strong>-15<\/strong><span>Points<\/span>/);
   assert.match(html, /role="status"/);
-  assert.match(renderToStaticMarkup(createElement(SessionStats, { correct: 0, wrong: 0, missed: 0 })), /100<small>%/);
+  assert.match(renderToStaticMarkup(createElement(SessionStats, { correct: 0, wrong: 0, missed: 0, points: 0 })), /100<small>%/);
 });
 
 test("the playfield preserves direct animation and queue siblings and music result classes", () => {

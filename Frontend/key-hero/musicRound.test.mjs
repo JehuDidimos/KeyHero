@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import ts from "typescript";
+import { loadRuleModule } from "./scripts/load-typescript.mjs";
 import { createHash } from "node:crypto";
 import { beatToSeconds } from "./scripts/convert-beat-saber.mjs";
 
-const source = await readFile(new URL("./src/components/interfaces/musicRound.ts", import.meta.url), "utf8");
-const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } });
-const { createMusicRound, expireMusicNotes, judgeMusicKey, releaseMusicKey } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { createMusicRound, expireMusicNotes, judgeMusicKey, releaseMusicKey } = await loadRuleModule("musicRound");
 const beats = [{ id: 0, hitTime: 1 }, { id: 1, hitTime: 1.38 }, { id: 2, hitTime: 2.5 }];
 
 test("random letters retain the beatmap IDs and irregular arrival times", () => {

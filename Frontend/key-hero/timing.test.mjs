@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
-import ts from "typescript";
+import { loadRuleModule as loadModule } from "./scripts/load-typescript.mjs";
 
-async function loadModule(name) {
-  const source = await readFile(new URL(`./src/components/interfaces/${name}.ts`, import.meta.url), "utf8");
-  const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } });
-  return import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
-}
 const { judgeTiming } = await loadModule("timing");
 const { createPracticeRound, resolvePractice } = await loadModule("practiceRound");
 const { createMusicRound, judgeMusicKey } = await loadModule("musicRound");

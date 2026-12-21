@@ -58,14 +58,13 @@ export function usePracticeSession() {
 
     const current = roundRef.current;
     const prepared = resolvePractice(current, clock?.getExpiredIds() ?? [], [], difficulty.alphabetPool);
-    const hitTime = clock?.getHitTime(prepared.firstLetterId + keys.length - 1);
-    const next = resolvePractice(prepared, [], keys, difficulty.alphabetPool);
-    if (hitTime !== undefined && pressedTime !== undefined) {
-      const judgment = judgeTiming(pressedTime, hitTime);
-      setTimingFeedback((previous) => ({ judgment, sequence: (previous?.sequence ?? 0) + 1 }));
-    } else if (prepared.missed > current.missed) {
-      setTimingFeedback((previous) => ({ judgment: "miss", sequence: (previous?.sequence ?? 0) + 1 }));
-    }
+    const judgments = keys.map((_, index) => {
+      const hitTime = clock?.getHitTime(prepared.firstLetterId + index);
+      return hitTime !== undefined && pressedTime !== undefined ? judgeTiming(pressedTime, hitTime) : "early" as const;
+    });
+    const next = resolvePractice(prepared, [], keys, difficulty.alphabetPool, judgments);
+    const judgment = judgments[judgments.length - 1];
+    setTimingFeedback((previous) => ({ judgment, sequence: (previous?.sequence ?? 0) + 1 }));
     roundRef.current = next;
     setRound(next);
   }

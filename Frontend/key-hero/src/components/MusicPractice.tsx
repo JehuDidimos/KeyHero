@@ -181,7 +181,7 @@ function MusicSession({ difficulty }: { difficulty: Difficulty }) {
     </PracticeArea>
     <p className="music-instructions" id="music-instructions">Tap letters without tails. For a tail, hold the key until the tail finishes. Timing window: ±160 ms. Missed letters advance automatically.</p>
     <footer className="practice-footer">
-      <SessionStats label="Music results" correct={round.correct} wrong={round.wrong} missed={round.missed} />
+      <SessionStats label="Music results" correct={round.correct} wrong={round.wrong} missed={round.missed} points={round.points} />
     </footer>
     <div className="bottom-note"><span>listen. breathe. find your rhythm.</span><span>changing difficulty starts a new song round</span></div>
   </>;
