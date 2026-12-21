@@ -6,20 +6,27 @@ import SessionStats from "./SessionStats";
 import TimingComponent from "./TimingComponent";
 import TypingInput from "./TypingInput";
 import { usePracticeSession } from "./interfaces/usePracticeSession";
+import { rainPacing } from "./interfaces/rainPacing";
+import MetronomeControls from "./MetronomeControls";
+import { useMetronome } from "./interfaces/useMetronome";
 
 export default function PracticeSession() {
   const { difficulty, round, timingFeedback, lettersRef, inputRef, practiceClock, animationRound,
     onPracticeExpired, handleDifficultyChange, restart, inputHandlers } = usePracticeSession();
+  const bpm = rainPacing[difficulty.difficultyLevel].bpm;
+  const metronome = useMetronome(bpm, practiceClock, animationRound);
   return <>
     <div className="practice-toolbar">
       <span className="mode-label"><span aria-hidden="true">↓</span> letter rain</span>
       <DifficultyControls difficulty={difficulty} onDifficultyChange={handleDifficultyChange} />
     </div>
+    <MetronomeControls bpm={bpm} enabled={metronome.enabled} starting={metronome.starting} volume={metronome.volume}
+      error={metronome.error} onToggle={() => { void metronome.toggle(); }} onVolumeChange={metronome.changeVolume} />
     <TimingComponent feedback={timingFeedback} />
     <PracticeArea label="Typing practice" watermark={{ left: "LET IT FLOW", right: "↓" }}
       feedback={round.lastCorrect === null ? null : { id: round.correct + round.wrong, correct: round.lastCorrect }}>
       <LetterFallSpace key={animationRound} letterArray={round.letters} firstLetterId={round.firstLetterId}
-        difficulty={difficulty.difficultyLevel} onPracticeExpired={onPracticeExpired} practiceClock={practiceClock} />
+        difficulty={difficulty.difficultyLevel} bpm={bpm} onPracticeExpired={onPracticeExpired} practiceClock={practiceClock} />
       <LetterQueue ref={lettersRef} labelLetters items={round.letters.map((letter, index) => ({ id: round.firstLetterId + index, letter }))} />
       <TypingInput ref={inputRef} label="Typing practice input" describedBy="typing-instructions typing-target" autoFocus {...inputHandlers} />
       <p id="typing-instructions" className="visually-hidden">

@@ -5,7 +5,7 @@ import ts from "typescript";
 
 const source = await readFile(new URL("./src/components/interfaces/rainPacing.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } });
-const { sampleFall, rainPacing } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { sampleFall, rainPacing, resolvePacing, travelBeats, nextPracticeSpawn } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 const pacing = { travelDuration: 2, spawnInterval: 1, landingGlowDuration: 0.2 };
 
 test("a tap lands on its beat and has no tail at any point", () => {
@@ -51,9 +51,68 @@ test("all BLUE slots are taps with zero tails, including at arrival", async () =
 });
 
 test("harder difficulties have shorter travel times and practice spawn intervals", () => {
-  const levels = Object.values(rainPacing);
+  const levels = Object.values(rainPacing).map((settings) => resolvePacing(settings));
   for (let i = 1; i < levels.length; i++) {
     assert.ok(levels[i].travelDuration < levels[i - 1].travelDuration);
     assert.ok(levels[i].spawnInterval < levels[i - 1].spawnInterval);
   }
+});
+
+test("default beat configuration uses whole beats for metronome-aligned practice pacing", () => {
+  const expected = { easy: [3, 1.5], medium: [2.4, 1.2], hard: [2, 1], extreme: [1.6, 0.8] };
+  for (const [level, values] of Object.entries(expected)) {
+    const actual = resolvePacing(rainPacing[level]);
+    assert.equal(actual.travelDuration, values[0]);
+    assert.equal(actual.spawnInterval, values[1]);
+    assert.equal(actual.landingGlowDuration, 0.2);
+  }
+});
+
+test("late replenishment snaps onto the practice grid instead of shifting the beat phase", () => {
+  for (const settings of Object.values(rainPacing)) {
+    const resolved = resolvePacing(settings);
+    const spawn = nextPracticeSpawn(7.123, 2, resolved.spawnInterval);
+    const arrival = spawn + resolved.travelDuration;
+    assert.ok(spawn >= 7.123);
+    assert.ok(Math.abs(arrival / (60 / settings.bpm) - Math.round(arrival / (60 / settings.bpm))) < 1e-9);
+  }
+  assert.equal(nextPracticeSpawn(0, 0, 1.5), 0);
+  assert.equal(nextPracticeSpawn(0.1, 3, 1.5), 3);
+});
+
+test("BPM converts beats to seconds; doubling BPM halves travel and spawn durations", () => {
+  const settings = { bpm: 120, spawnEveryBeats: 2 };
+  assert.deepEqual(resolvePacing(settings), { travelDuration: 2, spawnInterval: 1, landingGlowDuration: 0.2 });
+  assert.deepEqual(resolvePacing(settings, 60), { travelDuration: 4, spawnInterval: 2, landingGlowDuration: 0.2 });
+});
+
+test("song base BPM changes travel speed without moving a scheduled note's arrival", () => {
+  const songPacing = resolvePacing(rainPacing.medium, 142);
+  const hitTime = 10.880282;
+  assert.ok(Math.abs(songPacing.travelDuration - 4 * 60 / 142) < 1e-12);
+  assert.equal(sampleFall(hitTime, hitTime, songPacing).progress, 1);
+  assert.ok(Math.abs(sampleFall(hitTime - songPacing.travelDuration / 2, hitTime, songPacing).progress - 0.5) < 1e-12);
+});
+
+test("invalid BPM and beat settings are rejected", () => {
+  for (const bpm of [0, -1, NaN, Infinity]) assert.throws(() => resolvePacing(rainPacing.easy, bpm), /BPM/);
+  for (const value of [0, -1, NaN, Infinity]) {
+    assert.throws(() => resolvePacing({ bpm: value, spawnEveryBeats: 1 }), /BPM/);
+    assert.throws(() => resolvePacing({ bpm: 120, spawnEveryBeats: value }), /Beat/);
+  }
+});
+
+test("every difficulty travels four beats and keeps the configured two-beat spawn spacing", () => {
+  assert.equal(travelBeats, 4);
+  for (const settings of Object.values(rainPacing)) {
+    const pacing = resolvePacing(settings);
+    assert.ok(Math.abs(pacing.travelDuration / (60 / settings.bpm) - 4) < 1e-12);
+    assert.equal(settings.spawnEveryBeats, 2);
+  }
+});
+
+test("song BPM overrides practice difficulty tempo consistently", () => {
+  const values = Object.values(rainPacing).map((settings) => resolvePacing(settings, 142));
+  assert.ok(values.every((value) => value.travelDuration === values[0].travelDuration));
+  assert.ok(Math.abs(values[0].travelDuration - 240 / 142) < 1e-12);
 });

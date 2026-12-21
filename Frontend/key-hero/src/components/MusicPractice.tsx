@@ -6,7 +6,7 @@ import DifficultyControls from "./DifficultyControls";
 import { defaultDifficulty } from "./interfaces/difficulties";
 import LetterFallSpace from "./LetterFallSpace";
 import { createMusicRound, expireMusicNotes, judgeMusicKey, releaseMusicKey } from "./interfaces/musicRound";
-import { rainPacing, type ScheduledBeat } from "./interfaces/rainPacing";
+import { rainPacing, resolvePacing, type ScheduledBeat } from "./interfaces/rainPacing";
 import { useSongPlayback } from "./interfaces/useSongPlayback";
 import TimingComponent from "./TimingComponent";
 import LetterQueue from "./LetterQueue";
@@ -36,7 +36,7 @@ export default function MusicPractice() {
 
 function MusicSession({ difficulty }: { difficulty: Difficulty }) {
   const [timingFeedback, setTimingFeedback] = useState<TimingFeedback | null>(null);
-  const pacing = rainPacing[difficulty.difficultyLevel];
+  const pacing = useMemo(() => resolvePacing(rainPacing[difficulty.difficultyLevel], beatmap.bpm), [difficulty.difficultyLevel]);
   const [round, setRound] = useState(() => createMusicRound(songBeats, difficulty.alphabetPool));
   const roundRef = useRef(round);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -140,6 +140,7 @@ function MusicSession({ difficulty }: { difficulty: Difficulty }) {
         firstLetterId={renderStart}
         slotOffset={renderStart - round.nextIndex}
         difficulty={difficulty.difficultyLevel}
+        bpm={beatmap.bpm}
         timeline={timeline}
       />
       <LetterQueue items={upcoming.map((note) => ({ id: note.id, letter: note.letter, result: round.results[note.id] }))} />

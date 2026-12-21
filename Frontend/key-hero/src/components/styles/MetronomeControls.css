@@ -1,0 +1,5 @@
+.metronome-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .7rem; margin-bottom: 1rem; color: var(--muted); font-size: .75rem; }
+.metronome-controls button { padding: .55rem .8rem; border: 1px solid #49606b; border-radius: .4rem; }
+.metronome-controls button[aria-pressed="true"] { color: var(--accent); background: #edc76b14; }
+.metronome-controls input { width: 7rem; accent-color: var(--accent); }
+.metronome-controls .metronome-error { color: #ed8793; }

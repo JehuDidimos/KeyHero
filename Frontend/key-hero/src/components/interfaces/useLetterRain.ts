@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
-import { sampleFall, type LetterTimeline, type RainPacing } from "./rainPacing";
+import { nextPracticeSpawn, sampleFall, type LetterTimeline, type RainPacing } from "./rainPacing";
 import { expiredPracticeIds, samplePracticeExit, type PracticeClock } from "./practiceRound";
 
 interface AnimatedLetter {
@@ -31,7 +31,7 @@ export function useLetterRain(firstLetterId: number, count: number, pacing: Rain
       const id = Number(element.dataset.letterId);
       let hitTime = timeline ? beats.get(id)?.hitTime : previous.get(id)?.hitTime;
       if (hitTime === undefined && !timeline) {
-        const spawnTime = Math.max(clock.current.elapsed, clock.current.nextSpawn);
+        const spawnTime = nextPracticeSpawn(clock.current.elapsed, clock.current.nextSpawn, pacing.spawnInterval);
         clock.current.nextSpawn = spawnTime + pacing.spawnInterval;
         hitTime = spawnTime + pacing.travelDuration;
       }
