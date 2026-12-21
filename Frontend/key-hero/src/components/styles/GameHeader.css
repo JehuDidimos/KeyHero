@@ -1,0 +1,10 @@
+.practice-header { display: flex; align-items: center; justify-content: space-between; gap: 2rem; margin-bottom: clamp(2.5rem, 7vh, 5rem); }
+.brand { display: flex; gap: .85rem; align-items: center; }
+.brand-mark { color: var(--accent); border: 1px solid #edc76b60; border-radius: .6rem; padding: .3rem .45rem; font-size: 1.3rem; letter-spacing: -.2em; }
+.brand-mark span { position: relative; top: .2rem; }
+.brand h1 { font-size: 1.5rem; font-weight: 600; letter-spacing: -.07em; margin: 0; }
+.brand p { color: var(--muted); font-size: .65rem; margin: .25rem 0 0; letter-spacing: .09em; }
+.header-note { color: var(--muted); font-size: .7rem; }
+@media (max-width: 600px) {
+.header-note { display: none; }
+}

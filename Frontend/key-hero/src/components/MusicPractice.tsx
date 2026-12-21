@@ -1,13 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Difficulty } from "../Interfaces/Interfaces";
+import type { Difficulty } from "./interfaces/Interfaces";
 import songUrl from "../assets/blue.ogg";
 import beatmap from "../beatmaps/blue.json";
 import DifficultyControls from "./DifficultyControls";
-import { defaultDifficulty } from "./difficulties";
+import { defaultDifficulty } from "./interfaces/difficulties";
 import LetterFallSpace from "./LetterFallSpace";
-import { createMusicRound, expireMusicNotes, judgeMusicKey, releaseMusicKey } from "./musicRound";
-import { rainPacing, type ScheduledBeat } from "./rainPacing";
-import { useSongPlayback } from "./useSongPlayback";
+import { createMusicRound, expireMusicNotes, judgeMusicKey, releaseMusicKey } from "./interfaces/musicRound";
+import { rainPacing, type ScheduledBeat } from "./interfaces/rainPacing";
+import { useSongPlayback } from "./interfaces/useSongPlayback";
+import TimingComponent from "./TimingComponent";
+import LetterQueue from "./LetterQueue";
+import PracticeArea from "./PracticeArea";
+import SessionStats from "./SessionStats";
+import TypingInput from "./TypingInput";
+import "./styles/MusicPractice.css";
+import { judgeTiming, type TimingFeedback } from "./interfaces/timing";
 
 const songBeats: readonly ScheduledBeat[] = beatmap.beats;
 
@@ -28,6 +35,7 @@ export default function MusicPractice() {
 }
 
 function MusicSession({ difficulty }: { difficulty: Difficulty }) {
+  const [timingFeedback, setTimingFeedback] = useState<TimingFeedback | null>(null);
   const pacing = rainPacing[difficulty.difficultyLevel];
   const [round, setRound] = useState(() => createMusicRound(songBeats, difficulty.alphabetPool));
   const roundRef = useRef(round);
@@ -51,7 +59,10 @@ function MusicSession({ difficulty }: { difficulty: Difficulty }) {
     function tick() {
       const current = roundRef.current;
       const next = expireMusicNotes(current, getTime());
-      if (next !== current) { roundRef.current = next; setRound(next); }
+      if (next !== current) {
+        roundRef.current = next; setRound(next);
+        if (next.missed > current.missed) setTimingFeedback((previous) => ({ judgment: "miss", sequence: (previous?.sequence ?? 0) + 1 }));
+      }
       frame = requestAnimationFrame(tick);
     }
     frame = requestAnimationFrame(tick);
@@ -69,6 +80,7 @@ function MusicSession({ difficulty }: { difficulty: Difficulty }) {
       const next = releaseMusicKey(before, key, getTime());
       if (next !== before) {
         roundRef.current = next; setRound(next);
+        if (next.missed > before.missed) setTimingFeedback((previous) => ({ judgment: "miss", sequence: (previous?.sequence ?? 0) + 1 }));
         if (next.wrong > before.wrong) setFeedback({ id: next.correct + next.wrong, correct: false });
       }
     }
@@ -77,6 +89,7 @@ function MusicSession({ difficulty }: { difficulty: Difficulty }) {
   }, [status, getTime]);
 
   function restart() {
+    setTimingFeedback(null);
     reset();
     pressedKeys.current.clear();
     setResumeHint("");
@@ -105,8 +118,6 @@ function MusicSession({ difficulty }: { difficulty: Difficulty }) {
   const renderStart = Math.max(0, round.nextIndex - 4);
   const renderEnd = Math.min(round.notes.length, round.nextIndex + 16);
   const upcoming = round.notes.slice(round.nextIndex, renderEnd);
-  const attempts = round.correct + round.wrong + round.missed;
-  const accuracy = attempts ? Math.round(round.correct / attempts * 100) : 100;
   const countdown = Math.ceil(Math.max(0, -time));
   const playbackLabel = status === "loading" ? "Loading song…" : status === "starting" ? "Starting…" : status === "ended" ? "Song complete" : status === "running" ? "Pause" : status === "paused" ? "Resume" : "Start song";
 
@@ -121,9 +132,9 @@ function MusicSession({ difficulty }: { difficulty: Difficulty }) {
       </div>
     </div>
     {error && <p className="music-error" role="alert">{error}</p>}
-    <section className="practice-area music-area" aria-label="Music typing practice">
-      <div className="watermark"><span>TYPE ON THE BEAT</span><span>{round.nextIndex} / {round.notes.length}</span></div>
-      {feedback && <span key={feedback.id} className={`attempt-feedback ${feedback.correct ? "is-correct" : "is-wrong"}`} aria-hidden="true" />}
+    <TimingComponent feedback={timingFeedback} />
+    <PracticeArea label="Music typing practice" className="music-area" watermarkHidden={false}
+      watermark={{ left: "TYPE ON THE BEAT", right: `${round.nextIndex} / ${round.notes.length}` }} feedback={feedback}>
       <LetterFallSpace
         letterArray={round.notes.slice(renderStart, renderEnd).map((note) => note.letter)}
         firstLetterId={renderStart}
@@ -131,13 +142,8 @@ function MusicSession({ difficulty }: { difficulty: Difficulty }) {
         difficulty={difficulty.difficultyLevel}
         timeline={timeline}
       />
-      <div className="letter-queue">
-        {upcoming.length ? upcoming.map((note, index) => <span key={note.id}
-          className={`practice-letter ${index === 0 ? "target-letter" : ""} music-note-${round.results[note.id]}`}>{note.letter}</span>) :
-          <span className="practice-letter" aria-hidden="true">·</span>}
-      </div>
-      <input className="practice-input" ref={inputRef} type="text" aria-label="Music typing input"
-        aria-describedby="music-instructions" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+      <LetterQueue items={upcoming.map((note) => ({ id: note.id, letter: note.letter, result: round.results[note.id] }))} />
+      <TypingInput ref={inputRef} label="Music typing input" describedBy="music-instructions"
         onKeyDown={(event) => {
           const key = event.key.toLowerCase();
           if (event.ctrlKey || event.altKey || event.metaKey || event.nativeEvent.isComposing || !/^[a-z0-9]$/.test(key)) return;
@@ -147,7 +153,15 @@ function MusicSession({ difficulty }: { difficulty: Difficulty }) {
           const position = getTime();
           if (status !== "running" || position < 0) return;
           const before = roundRef.current;
-          const next = judgeMusicKey(before, key, position);
+          const prepared = expireMusicNotes(before, position);
+          const note = prepared.notes[prepared.nextIndex];
+          if (note && prepared.results[prepared.nextIndex] === "pending") {
+            const judgment = judgeTiming(position, note.hitTime);
+            setTimingFeedback((previous) => ({ judgment, sequence: (previous?.sequence ?? 0) + 1 }));
+          } else if (prepared.missed > before.missed) {
+            setTimingFeedback((previous) => ({ judgment: "miss", sequence: (previous?.sequence ?? 0) + 1 }));
+          }
+          const next = judgeMusicKey(prepared, key, position);
           roundRef.current = next; setRound(next);
           if (next.correct + next.wrong > before.correct + before.wrong) {
             setFeedback({ id: next.correct + next.wrong, correct: next.correct > before.correct });
@@ -164,15 +178,10 @@ function MusicSession({ difficulty }: { difficulty: Difficulty }) {
           status === "ended" ? <><strong>Song complete</strong><span>restart for a fresh set of letters</span></> :
           status === "ready" ? <><strong>Find the beat</strong><span>start the song to begin</span></> : null}
       </div>
-    </section>
+    </PracticeArea>
     <p className="music-instructions" id="music-instructions">Tap letters without tails. For a tail, hold the key until the tail finishes. Timing window: ±160 ms. Missed letters advance automatically.</p>
     <footer className="practice-footer">
-      <div className="stats" role="status" aria-label="Music results">
-        <div><strong>{round.correct}</strong><span>correct</span></div>
-        <div><strong>{round.wrong}</strong><span>wrong</span></div>
-        <div><strong>{round.missed}</strong><span>missed</span></div>
-        <div><strong>{accuracy}<small>%</small></strong><span>accuracy</span></div>
-      </div>
+      <SessionStats label="Music results" correct={round.correct} wrong={round.wrong} missed={round.missed} />
     </footer>
     <div className="bottom-note"><span>listen. breathe. find your rhythm.</span><span>changing difficulty starts a new song round</span></div>
   </>;

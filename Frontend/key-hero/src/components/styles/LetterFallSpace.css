@@ -13,6 +13,10 @@
   margin-left: calc(50% - var(--letter-width) / 2);
   margin-right: var(--edge-space);
 }
+.practice-area .practice-fall-space {
+  /* Extend the entry crop down to the measured bottom of the typing area. */
+  clip-path: inset(0 0 var(--practice-bottom-clip, -3rem) 0);
+}
 .letter-fall-space .falling-letter {
   position: relative;
   isolation: isolate;

@@ -1,4 +1,4 @@
-import type { Difficulty } from "../Interfaces/Interfaces";
+import type { Difficulty } from "./Interfaces";
 
 export const difficulties: Difficulty[] = [
   { difficultyLevel: "easy", alphabetPool: "asdfjkl" },

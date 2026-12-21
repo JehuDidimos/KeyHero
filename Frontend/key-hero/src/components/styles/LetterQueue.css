@@ -1,0 +1,18 @@
+.music-note-hit { color: #78c6aa; }
+.music-note-holding { color: #78c6aa; text-shadow: 0 0 14px #78c6aa80; }
+.music-note-wrong { color: #ed8793; }
+.letter-queue {
+  display: flex;
+  flex-shrink: 0;
+  margin-left: calc(50% - var(--letter-width) / 2);
+  width: calc(50% + var(--letter-width) / 2 - var(--edge-space));
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: inherit;
+  font-size: 2rem;
+  line-height: 1.5;
+  color: #708b9c;
+  mask-image: linear-gradient(to right, black 65%, transparent);
+}
+.practice-letter { flex: 0 0 var(--letter-width); text-align: center; }
+.target-letter { color: var(--secondary-accent); font-weight: bold; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .3rem; }

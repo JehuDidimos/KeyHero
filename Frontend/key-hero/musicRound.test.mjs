@@ -5,7 +5,7 @@ import ts from "typescript";
 import { createHash } from "node:crypto";
 import { beatToSeconds } from "./scripts/convert-beat-saber.mjs";
 
-const source = await readFile(new URL("./src/components/musicRound.ts", import.meta.url), "utf8");
+const source = await readFile(new URL("./src/components/interfaces/musicRound.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } });
 const { createMusicRound, expireMusicNotes, judgeMusicKey, releaseMusicKey } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 const beats = [{ id: 0, hitTime: 1 }, { id: 1, hitTime: 1.38 }, { id: 2, hitTime: 2.5 }];

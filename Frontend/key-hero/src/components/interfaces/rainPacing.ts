@@ -1,4 +1,4 @@
-import type { DifficultyLevels } from "../Interfaces/Interfaces";
+import type { DifficultyLevels } from "./Interfaces";
 
 export interface RainPacing {
   travelDuration: number; // Seconds from entry to target.

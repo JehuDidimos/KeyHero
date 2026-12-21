@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import ts from "typescript";
 
-const source = await readFile(new URL("./src/components/rainPacing.ts", import.meta.url), "utf8");
+const source = await readFile(new URL("./src/components/interfaces/rainPacing.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } });
 const { sampleFall, rainPacing } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 const pacing = { travelDuration: 2, spawnInterval: 1, landingGlowDuration: 0.2 };

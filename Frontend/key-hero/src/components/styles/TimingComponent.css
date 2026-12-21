@@ -1,0 +1,7 @@
+.timing-indicator{text-align: center;}
+.timing-indicator { min-height: 1.5rem; margin-bottom: .75rem; font-size: .9rem; color: var(--muted); }
+.timing-indicator[data-judgment="perfect"] { color: var(--accent); }
+.timing-indicator[data-judgment="great"] { color: #78c6aa; }
+.timing-indicator[data-judgment="good"] { color: var(--secondary-accent); }
+.timing-indicator[data-judgment="early"], .timing-indicator[data-judgment="late"] { color: #edbc87; }
+.timing-indicator[data-judgment="miss"] { color: #ed8793; }

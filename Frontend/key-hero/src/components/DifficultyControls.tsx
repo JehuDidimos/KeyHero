@@ -1,6 +1,6 @@
-import type { Difficulty } from "../Interfaces/Interfaces";
-import { difficulties } from "./difficulties";
-import "./DifficultyControls.css";
+import type { Difficulty } from "./interfaces/Interfaces";
+import { difficulties } from "./interfaces/difficulties";
+import "./styles/DifficultyControls.css";
 
 interface DifficultyControlsProps {
   difficulty: Difficulty;

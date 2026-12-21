@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "test": "node --test rainPacing.test.mjs musicRound.test.mjs",
+    "test": "node --test rainPacing.test.mjs musicRound.test.mjs practiceRound.test.mjs timing.test.mjs sharedComponents.test.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",

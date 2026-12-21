@@ -1,0 +1,9 @@
+.stats { display: flex; gap: 2.5rem; }
+.stats > div { display: flex; flex-direction: column; gap: .4rem; }
+.stats strong { color: #c8d5de; font-size: 1.5rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.stats > div:last-of-type strong { color: var(--accent); }
+.stats small { font-size: .8rem; }
+.stats span { font-size: .65rem; color: var(--muted); }
+@media (max-width: 600px) {
+.stats { gap: 1.4rem; }
+}
