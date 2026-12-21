@@ -4,6 +4,7 @@ import LetterFallSpace from "./LetterFallSpace";
 import DifficultyControls from "./DifficultyControls";
 import { defaultDifficulty } from "./difficulties";
 import "./TypingPractice.css";
+import MusicPractice from "./MusicPractice";
 
   function createRound(difficultyPool: string, count: number, firstLetterId = 0) {
     const aplhabetSelection = Array.from(
@@ -21,6 +22,23 @@ import "./TypingPractice.css";
   }
 
 export default function TypingPractice() {
+  const [mode, setMode] = useState<"practice" | "music">("practice");
+  return (
+    <main className="typing-practice">
+      <header className="practice-header">
+        <div className="brand"><span className="brand-mark" aria-hidden="true">k<span>h</span></span><div><h1>keyhero</h1><p>find your flow</p></div></div>
+        <span className="header-note">a little deeper with every keystroke</span>
+      </header>
+      <div className="mode-controls" role="group" aria-label="Game mode">
+        <button type="button" aria-pressed={mode === "practice"} onClick={() => setMode("practice")}>Practice</button>
+        <button type="button" aria-pressed={mode === "music"} onClick={() => setMode("music")}>Music</button>
+      </div>
+      {mode === "practice" ? <PracticeSession /> : <MusicPractice />}
+    </main>
+  );
+}
+
+function PracticeSession() {
   const [difficulty, setDifficulty] = useState(defaultDifficulty);
   const [round, setRound] = useState(() => createRound(defaultDifficulty.alphabetPool, 1));
   const lettersRef = useRef<HTMLDivElement>(null);
@@ -31,7 +49,6 @@ export default function TypingPractice() {
   const accuracy = attemptedCount ? Math.round(correctCount / attemptedCount * 100) : 100;
   const [lastCorrect, setLastCorrect] = useState<boolean | null>(null);
   const composingRef = useRef(false);
-
 
   useEffect(() => {
     const container = lettersRef.current;
@@ -88,7 +105,6 @@ export default function TypingPractice() {
     inputRef.current?.focus();
   }
 
-
   function restart() {
     setRound(createRound(difficulty.alphabetPool, round.letters.length, round.firstLetterId + round.letters.length));
     inputRef.current?.focus();
@@ -97,14 +113,8 @@ export default function TypingPractice() {
     setLastCorrect(null);
   }
 
-
-
   return (
-    <main className="typing-practice">
-      <header className="practice-header">
-      <div className="brand"><span className="brand-mark" aria-hidden="true">k<span>h</span></span><div><h1>keyhero</h1><p>find your flow</p></div></div>
-      <span className="header-note">a little deeper with every keystroke</span>
-      </header>
+    <>
       <div className="practice-toolbar">
       <span className="mode-label"><span aria-hidden="true">↓</span> letter rain</span>
       <DifficultyControls difficulty={difficulty} onDifficultyChange={handleDifficultyChange} />
@@ -113,7 +123,7 @@ export default function TypingPractice() {
       <div className="watermark" aria-hidden="true"><span>LET IT FLOW</span><span>↓</span></div>
       {lastCorrect !== null && <span key={attemptedCount} className={`attempt-feedback ${lastCorrect ? "is-correct" : "is-wrong"}`} aria-hidden="true" />}
 
-      <LetterFallSpace letterArray={round.letters} firstLetterId={round.firstLetterId} />
+      <LetterFallSpace letterArray={round.letters} firstLetterId={round.firstLetterId} difficulty={difficulty.difficultyLevel} />
       
       <div className="letter-queue" ref={lettersRef}>
         {round.letters.map((letter, index) => {
@@ -173,6 +183,6 @@ export default function TypingPractice() {
       </button>
       </footer>
       <div className="bottom-note"><span>stay present. keep typing.</span><span>type to begin · tab to navigate</span></div>
-    </main>
+    </>
   );
 }

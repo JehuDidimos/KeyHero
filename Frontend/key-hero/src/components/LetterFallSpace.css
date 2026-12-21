@@ -1,7 +1,3 @@
-@keyframes letter-fall {
-  from { transform: translateY(-100%); }
-  to { transform: translateY(100cqh); }
-}
 .practice-area .letter-fall-space {
   display: flex;
   position: relative;
@@ -31,10 +27,8 @@
   font-weight: bold;
   color: #edc76b;
   text-shadow: 0 0 20px #edc76b30;
-  --fall-duration: 3s;
-  --burn-duration: 1.2s;
-  animation: letter-fall var(--fall-duration) linear both;
-  animation-delay: var(--fall-delay);
+  transform: translateY(-100%);
+  visibility: hidden; /* The playback clock reveals scheduled letters. */
 }
 
 .falling-letter::before {
@@ -44,18 +38,10 @@
   bottom: 50%;
   transform: translateX(-50%);
   width: .35rem;
-  height: 7rem;
+  height: var(--tail-length, 0px);
   border-radius: 999px;
   background: linear-gradient(to bottom, transparent, #edc76b25 35%, #edc76ba6);
   z-index: -1;
-  animation: tail-consume var(--burn-duration) linear forwards;
-  animation-delay: calc(var(--fall-delay) + var(--fall-duration));
-}
-
-/* The lower end stays at the landing point as the trail feeds into it. */
-@keyframes tail-consume {
-  from { height: 7rem; }
-  to { height: 0; }
 }
 
 .falling-letter::after {
@@ -69,15 +55,7 @@
   border-radius: 50%;
   background: radial-gradient(circle, #fff2ba80, #edc76b30 40%, transparent 70%);
   z-index: -1;
-  opacity: 0;
-  animation: landing-glow var(--burn-duration) ease-out both;
-  animation-delay: calc(var(--fall-delay) + var(--fall-duration));
-}
-
-@keyframes landing-glow {
-  0% { opacity: 0; }
-  15%, 65% { opacity: 1; }
-  100% { opacity: 0; }
+  opacity: var(--landing-glow, 0);
 }
 
 .falling-letter-glyph {

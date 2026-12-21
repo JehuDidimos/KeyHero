@@ -1,30 +1,24 @@
-import { useState, type CSSProperties } from "react";
+import type { DifficultyLevels } from "../Interfaces/Interfaces";
+import FallingLetter from "./FallingLetter";
+import { rainPacing, type LetterTimeline } from "./rainPacing";
+import { useLetterRain } from "./useLetterRain";
 import "./LetterFallSpace.css";
 
-interface LetterFallSpaceProp {
+interface LetterFallSpaceProps {
   letterArray: string[];
   firstLetterId: number;
+  difficulty: DifficultyLevels;
+  timeline?: LetterTimeline;
+  slotOffset?: number;
 }
 
-function FallingLetter({ letter, index }: { letter: string; index: number }) {
-  // Keep the original delay as earlier letters are consumed.
-  const [delay] = useState(() => index * 2000);
+export default function LetterFallSpace({ letterArray, firstLetterId, difficulty, timeline, slotOffset = 0 }: LetterFallSpaceProps) {
+  const containerRef = useLetterRain(firstLetterId, letterArray.length, rainPacing[difficulty], timeline);
 
   return (
-    <p
-      className="falling-letter"
-      style={{ "--fall-delay": `${delay}ms` } as CSSProperties}
-    >
-      <span className="falling-letter-glyph">{letter}</span>
-    </p>
-  );
-}
-
-export default function LetterFallSpace({ letterArray, firstLetterId }: LetterFallSpaceProp) {
-  return (
-    <div className="letter-fall-space" aria-hidden="true">
+    <div className="letter-fall-space" ref={containerRef} aria-hidden="true">
       {letterArray.map((letter, index) => (
-        <FallingLetter key={firstLetterId + index} letter={letter} index={index} />
+        <FallingLetter key={firstLetterId + index} letter={letter} id={firstLetterId + index} slotOffset={index === 0 ? slotOffset : 0} />
       ))}
     </div>
   );
