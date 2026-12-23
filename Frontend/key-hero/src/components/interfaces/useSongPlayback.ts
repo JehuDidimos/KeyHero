@@ -15,6 +15,7 @@ export function useSongPlayback(url: string, preroll: number, finishTime: number
   const [time, setTime] = useState(-preroll);
   const [error, setError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const playAttempt = useRef(0);
 
   const getTime = useCallback(() => {
     const state = transport.current;
@@ -27,12 +28,23 @@ export function useSongPlayback(url: string, preroll: number, finishTime: number
 
   const pause = useCallback(() => {
     const state = transport.current;
-    if (state.status !== "running" || !state.context) return;
+    if (!["running", "starting"].includes(state.status) || !state.context) return;
+    playAttempt.current++;
+    // An interrupted count-in must be started again deliberately.
+    if (!state.source || getTime() < 0) {
+      state.source?.stop();
+      state.source = null;
+      state.status = "ready";
+      void state.context.suspend().catch(() => {});
+      setStatus("ready");
+      setTime(-preroll);
+      return;
+    }
     state.status = "paused";
     void state.context.suspend().catch(() => {});
     setStatus("paused");
     setTime(getTime());
-  }, [getTime]);
+  }, [getTime, preroll]);
 
   useEffect(() => {
     let disposed = false;
@@ -101,6 +113,7 @@ export function useSongPlayback(url: string, preroll: number, finishTime: number
     const state = transport.current;
     if (!state.context || !state.buffer || !["ready", "paused"].includes(state.status)) return;
     const resume = state.status === "paused";
+    const attempt = ++playAttempt.current;
     state.status = "starting";
     setStatus("starting");
     setError("");
@@ -108,6 +121,15 @@ export function useSongPlayback(url: string, preroll: number, finishTime: number
       // Resume inside the user's click; source scheduling provides a silent count-in.
       await state.context.resume();
       if (state !== transport.current || state.context.state === "closed") return;
+      if (attempt !== playAttempt.current) return;
+      if (state.status !== "starting") {
+        void state.context.suspend().catch(() => {});
+        return;
+      }
+      if (document.hidden || !document.hasFocus()) {
+        pause();
+        return;
+      }
       if (!resume) {
         const source = state.context.createBufferSource();
         source.buffer = state.buffer;
@@ -119,7 +141,7 @@ export function useSongPlayback(url: string, preroll: number, finishTime: number
       state.status = "running";
       setStatus("running");
     } catch {
-      if (state !== transport.current) return;
+      if (state !== transport.current || attempt !== playAttempt.current) return;
       state.status = resume ? "paused" : "ready";
       setStatus(state.status);
       setError("Audio could not start. Press play to try again.");
@@ -127,6 +149,7 @@ export function useSongPlayback(url: string, preroll: number, finishTime: number
   }
 
   function reset() {
+    playAttempt.current++;
     const state = transport.current;
     state.source?.stop();
     state.source = null;

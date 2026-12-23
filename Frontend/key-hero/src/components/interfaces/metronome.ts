@@ -2,10 +2,10 @@ export function scheduleBeatWindow(time: number, bpm: number, cursor: number | n
   if (!Number.isFinite(bpm) || bpm <= 0) throw new Error("BPM must be positive and finite");
   const period = 60 / bpm;
   // Skip elapsed beats; never play a catch-up burst after a delayed timer.
-  let nextBeat = Math.max(cursor ?? 0, Math.ceil((time + 0.015) / period));
+  let nextBeat = Math.max(cursor ?? -Infinity, Math.ceil((time + 0.015) / period));
   const beats: { index: number; time: number; accent: boolean }[] = [];
   while (nextBeat * period <= time + 0.12) {
-    beats.push({ index: nextBeat, time: nextBeat * period, accent: nextBeat % 4 === 3 });
+    beats.push({ index: nextBeat, time: nextBeat * period, accent: ((nextBeat % 4) + 4) % 4 === 3 });
     nextBeat++;
   }
   return { beats, nextBeat };

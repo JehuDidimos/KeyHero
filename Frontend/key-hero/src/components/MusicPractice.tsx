@@ -13,6 +13,7 @@ import LetterQueue from "./LetterQueue";
 import PracticeArea from "./PracticeArea";
 import SessionStats from "./SessionStats";
 import TypingInput from "./TypingInput";
+import SessionStartOverlay from "./SessionStartOverlay";
 import "./styles/MusicPractice.css";
 import { judgeTiming, type TimingFeedback } from "./interfaces/timing";
 
@@ -52,6 +53,10 @@ function MusicSession({ difficulty }: { difficulty: Difficulty }) {
       Array.from(pressedKeys.current.values()).includes(roundRef.current.notes[id].letter),
   }), [getTime]);
   const [feedback, setFeedback] = useState<{ id: number; correct: boolean } | null>(null);
+  const musicPlaying = status === "running" && time >= 0;
+  useEffect(() => {
+    if (musicPlaying) inputRef.current?.focus();
+  }, [musicPlaying]);
 
   useEffect(() => {
     if (status !== "running" && status !== "ended") return;
@@ -71,7 +76,7 @@ function MusicSession({ difficulty }: { difficulty: Difficulty }) {
 
   useEffect(() => {
     // Pausing freezes an active hold, but requires its key to be pressed again before resume.
-    if (status === "paused") pressedKeys.current.clear();
+    if (status === "paused" || status === "ready") pressedKeys.current.clear();
     function keyUp(event: KeyboardEvent) {
       const key = pressedKeys.current.get(event.code || event.key);
       pressedKeys.current.delete(event.code || event.key);
@@ -110,7 +115,7 @@ function MusicSession({ difficulty }: { difficulty: Difficulty }) {
         return;
       }
       setResumeHint("");
-      void play(); inputRef.current?.focus();
+      void play();
     }
   }
 
@@ -118,16 +123,18 @@ function MusicSession({ difficulty }: { difficulty: Difficulty }) {
   const renderStart = Math.max(0, round.nextIndex - 4);
   const renderEnd = Math.min(round.notes.length, round.nextIndex + 16);
   const upcoming = round.notes.slice(round.nextIndex, renderEnd);
-  const countdown = Math.ceil(Math.max(0, -time));
-  const playbackLabel = status === "loading" ? "Loading song…" : status === "starting" ? "Starting…" : status === "ended" ? "Song complete" : status === "running" ? "Pause" : status === "paused" ? "Resume" : "Start song";
+  const countingIn = status === "running" && time < 0;
+  const showStart = ["loading", "ready", "starting", "error"].includes(status);
+  const countdown = countingIn ? Math.ceil(-time) : musicPlaying && time < 0.25 ? 0 : null;
 
   return <>
     <div className="music-player">
       <div className="song-details"><strong>{beatmap.title} {beatmap.subtitle}</strong><span>{beatmap.artist} · {beatmap.bpm} BPM · {round.notes.length} letters</span></div>
       <div className="music-actions">
         <span className="song-position">{formatTime(time)} / {formatTime(beatmap.durationSeconds)}</span>
-        {status === "error" ? <button type="button" onClick={retry}>Retry loading</button> :
-          <button type="button" onClick={togglePlayback} disabled={["loading", "starting", "ended"].includes(status)}>{playbackLabel}</button>}
+        {status === "error" && <button type="button" onClick={retry}>Retry loading</button>}
+        {(musicPlaying || status === "paused") &&
+          <button type="button" onClick={togglePlayback}>{status === "paused" ? "Resume" : "Pause"}</button>}
         <button type="button" onClick={restart} disabled={["loading", "starting", "error"].includes(status)}>Restart song</button>
       </div>
     </div>
@@ -145,6 +152,7 @@ function MusicSession({ difficulty }: { difficulty: Difficulty }) {
       />
       <LetterQueue items={upcoming.map((note) => ({ id: note.id, letter: note.letter, result: round.results[note.id] }))} />
       <TypingInput ref={inputRef} label="Music typing input" describedBy="music-instructions"
+        disabled={!musicPlaying && status !== "paused"}
         onKeyDown={(event) => {
           const key = event.key.toLowerCase();
           if (event.ctrlKey || event.altKey || event.metaKey || event.nativeEvent.isComposing || !/^[a-z0-9]$/.test(key)) return;
@@ -173,11 +181,12 @@ function MusicSession({ difficulty }: { difficulty: Difficulty }) {
           // Playback buttons must receive their click before changing playback state.
           if (!(event.relatedTarget instanceof Element && event.relatedTarget.closest(".music-actions"))) pause();
         }} />
+      <SessionStartOverlay phase={showStart ? "ready" : countingIn ? "countdown" : "playing"}
+        countdown={countdown} onStart={() => { void play(); }}
+        loading={status === "loading" || status === "starting"} disabled={status === "error"} />
       <div className="music-status" role="status">
-        {status === "running" && time < 0 ? <><strong>{countdown}</strong><span>get ready</span></> :
-          status === "paused" ? <><strong>Paused</strong><span>{resumeHint || "resume when you’re ready"}</span></> :
-          status === "ended" ? <><strong>Song complete</strong><span>restart for a fresh set of letters</span></> :
-          status === "ready" ? <><strong>Find the beat</strong><span>start the song to begin</span></> : null}
+        {status === "paused" ? <><strong>Paused</strong><span>{resumeHint || "resume when you’re ready"}</span></> :
+          status === "ended" ? <><strong>Song complete</strong><span>restart for a fresh set of letters</span></> : null}
       </div>
     </PracticeArea>
     <p className="music-instructions" id="music-instructions">Tap letters without tails. For a tail, hold the key until the tail finishes. Timing window: ±160 ms. Missed letters advance automatically.</p>

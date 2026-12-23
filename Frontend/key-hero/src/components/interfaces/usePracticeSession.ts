@@ -3,6 +3,8 @@ import type { Difficulty } from "./Interfaces";
 import { defaultDifficulty } from "./difficulties";
 import { createPracticeRound as createRound, resolvePractice, type PracticeClock } from "./practiceRound";
 import { judgeTiming, type TimingFeedback } from "./timing";
+import { rainPacing } from "./rainPacing";
+import { useSessionStart } from "./useSessionStart";
 
 export function usePracticeSession() {
   const [timingFeedback, setTimingFeedback] = useState<TimingFeedback | null>(null);
@@ -14,14 +16,19 @@ export function usePracticeSession() {
   const roundRef = useRef(round);
   const practiceClock = useRef<PracticeClock | null>(null);
   const [animationRound, setAnimationRound] = useState(0);
+  const startFlow = useSessionStart(rainPacing[difficulty.difficultyLevel].bpm, inputRef);
+  const { phaseRef, getCountInTime } = startFlow;
+  const getMetronomeTime = useCallback(() => phaseRef.current === "countdown" ? getCountInTime() :
+    practiceClock.current?.getTime() ?? 0, [phaseRef, getCountInTime]);
   const onPracticeExpired = useCallback((ids: readonly number[]) => {
+    if (phaseRef.current !== "playing") return;
     const current = roundRef.current;
     const next = resolvePractice(current, ids, [], difficulty.alphabetPool);
     if (next !== current) {
       roundRef.current = next; setRound(next);
       if (next.missed > current.missed) setTimingFeedback((previous) => ({ judgment: "miss", sequence: (previous?.sequence ?? 0) + 1 }));
     }
-  }, [difficulty.alphabetPool]);
+  }, [difficulty.alphabetPool, phaseRef]);
   const composingRef = useRef(false);
 
   useEffect(() => {
@@ -54,6 +61,7 @@ export function usePracticeSession() {
     pressTimeRef.current = null;
     const keys = input.value.toLowerCase().match(/[a-z0-9]/g) ?? [];
     input.value = "";
+    if (phaseRef.current !== "playing") return;
     if (keys.length === 0) return;
 
     const current = roundRef.current;
@@ -70,6 +78,8 @@ export function usePracticeSession() {
   }
 
   function resetRound(selection: Difficulty) {
+    startFlow.reset();
+    composingRef.current = false;
     setTimingFeedback(null);
     pressTimeRef.current = null;
     const current = roundRef.current;
@@ -78,7 +88,6 @@ export function usePracticeSession() {
     practiceClock.current = null;
     setRound(next);
     setAnimationRound((value) => value + 1);
-    inputRef.current?.focus();
   }
 
   function handleDifficultyChange(selection: Difficulty) {
@@ -92,6 +101,7 @@ export function usePracticeSession() {
 
   const inputHandlers: ComponentProps<"input"> = {
     onKeyDown: (event) => {
+      if (phaseRef.current !== "playing") { event.preventDefault(); return; }
       if (!event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey &&
         !event.nativeEvent.isComposing && /^[a-z0-9]$/i.test(event.key)) {
         pressTimeRef.current = practiceClock.current?.getTime() ?? null;
@@ -111,5 +121,5 @@ export function usePracticeSession() {
 
   };
   return { difficulty, round, timingFeedback, lettersRef, inputRef, practiceClock, animationRound,
-    onPracticeExpired, handleDifficultyChange, restart, inputHandlers };
+    onPracticeExpired, handleDifficultyChange, restart, inputHandlers, startFlow, getMetronomeTime };
 }

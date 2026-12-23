@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import type { PracticeClock } from "./practiceRound";
 import { createKick, scheduleBeatWindow } from "./metronome";
 
-export function useMetronome(bpm: number, practiceClockRef: RefObject<PracticeClock | null>, resetKey: number) {
+export function useMetronome(bpm: number, practiceClockRef: RefObject<PracticeClock | null>, resetKey: number,
+  active = true, getTime?: () => number) {
   const audioRef = useRef<AudioContext | null>(null);
   const gainRef = useRef<GainNode | null>(null);
   const [enabled, setEnabled] = useState(false);
@@ -40,10 +41,16 @@ export function useMetronome(bpm: number, practiceClockRef: RefObject<PracticeCl
     if (gainRef.current && audioRef.current) gainRef.current.gain.setTargetAtTime(next, audioRef.current.currentTime, 0.015);
   }
 
+  function prepare() {
+    if (enabled) void audioRef.current?.resume().catch(() => {
+      setError("Could not resume the metronome. Try turning it on again.");
+    });
+  }
+
   useEffect(() => {
     const context = audioRef.current;
     const gain = gainRef.current;
-    if (!enabled || !context || !gain) return;
+    if (!active || !enabled || !context || !gain) return;
     let cursor: number | null = null;
     let disposed = false;
     const voices = new Set<ReturnType<typeof createKick>>();
@@ -60,8 +67,8 @@ export function useMetronome(bpm: number, practiceClockRef: RefObject<PracticeCl
     function schedule() {
       if (disposed || document.hidden || context!.state !== "running") return;
       const clock = practiceClockRef.current;
-      if (!clock) return;
-      const time = clock.getTime();
+      if (!getTime && !clock) return;
+      const time = getTime ? getTime() : clock!.getTime();
       const window = scheduleBeatWindow(time, bpm, cursor);
       cursor = window.nextBeat;
       for (const beat of window.beats) {
@@ -88,12 +95,12 @@ export function useMetronome(bpm: number, practiceClockRef: RefObject<PracticeCl
       document.removeEventListener("visibilitychange", visibilityChanged);
       cancelVoices();
     };
-  }, [enabled, bpm, resetKey, practiceClockRef]);
+  }, [enabled, bpm, resetKey, practiceClockRef, active, getTime]);
 
   useEffect(() => () => {
     const context = audioRef.current;
     if (context && context.state !== "closed") void context.close().catch(() => {});
   }, []);
 
-  return { enabled, starting, volume, error, toggle, changeVolume };
+  return { enabled, starting, volume, error, toggle, changeVolume, prepare };
 }

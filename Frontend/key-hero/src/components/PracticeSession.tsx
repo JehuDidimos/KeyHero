@@ -9,12 +9,13 @@ import { usePracticeSession } from "./interfaces/usePracticeSession";
 import { rainPacing } from "./interfaces/rainPacing";
 import MetronomeControls from "./MetronomeControls";
 import { useMetronome } from "./interfaces/useMetronome";
+import SessionStartOverlay from "./SessionStartOverlay";
 
 export default function PracticeSession() {
   const { difficulty, round, timingFeedback, lettersRef, inputRef, practiceClock, animationRound,
-    onPracticeExpired, handleDifficultyChange, restart, inputHandlers } = usePracticeSession();
+    onPracticeExpired, handleDifficultyChange, restart, inputHandlers, startFlow, getMetronomeTime } = usePracticeSession();
   const bpm = rainPacing[difficulty.difficultyLevel].bpm;
-  const metronome = useMetronome(bpm, practiceClock, animationRound);
+  const metronome = useMetronome(bpm, practiceClock, animationRound, startFlow.phase !== "ready", getMetronomeTime);
   return <>
     <div className="practice-toolbar">
       <span className="mode-label"><span aria-hidden="true">↓</span> letter rain</span>
@@ -26,9 +27,13 @@ export default function PracticeSession() {
     <PracticeArea label="Typing practice" watermark={{ left: "LET IT FLOW", right: "↓" }}
       feedback={round.lastCorrect === null ? null : { id: round.correct + round.wrong, correct: round.lastCorrect }}>
       <LetterFallSpace key={animationRound} letterArray={round.letters} firstLetterId={round.firstLetterId}
-        difficulty={difficulty.difficultyLevel} bpm={bpm} onPracticeExpired={onPracticeExpired} practiceClock={practiceClock} />
+        difficulty={difficulty.difficultyLevel} bpm={bpm} running={startFlow.phase === "playing"}
+        onPracticeExpired={onPracticeExpired} practiceClock={practiceClock} />
       <LetterQueue ref={lettersRef} labelLetters items={round.letters.map((letter, index) => ({ id: round.firstLetterId + index, letter }))} />
-      <TypingInput ref={inputRef} label="Typing practice input" describedBy="typing-instructions typing-target" autoFocus {...inputHandlers} />
+      <TypingInput ref={inputRef} label="Typing practice input" describedBy="typing-instructions typing-target"
+        disabled={startFlow.phase !== "playing"} {...inputHandlers} />
+      <SessionStartOverlay phase={startFlow.phase} countdown={startFlow.countdown}
+        onStart={() => { metronome.prepare(); startFlow.start(); }} />
       <p id="typing-instructions" className="visually-hidden">
         Type the underlined letter. Letters and numbers count as attempts.
         Unanswered letters advance automatically 0.4 seconds after arrival.
@@ -37,9 +42,9 @@ export default function PracticeSession() {
       <p id="typing-target" className="visually-hidden">Current letter: {round.letters[0]}</p>
     </PracticeArea>
     <footer className="practice-footer">
-      <SessionStats id="typing-result" correct={round.correct} wrong={round.wrong} missed={round.missed} points={round.points} announceAttempts />
+      <SessionStats id="typing-result" correct={round.correct} wrong={round.wrong} missed={round.missed} points={round.points} announceAttempts lives={6} />
       <button type="button" onClick={restart}><span aria-hidden="true">↻</span> new letters</button>
     </footer>
-    <div className="bottom-note"><span>stay present. keep typing.</span><span>type to begin · tab to navigate</span></div>
+    <div className="bottom-note"><span>stay present. keep typing.</span><span>click Start to begin · tab to navigate</span></div>
   </>;
 }

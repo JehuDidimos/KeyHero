@@ -1,5 +1,20 @@
 # React + TypeScript + Vite
 
+## Starting a round
+
+Both modes open with a Start button in the play area. Practice stays idle until
+Start, then counts four beats at the selected difficulty's BPM before showing Go
+and focusing the typing input. An enabled metronome plays the count-in and accents
+its fourth beat. Music uses the song's existing preroll for its countdown.
+
+Typing and scoring are blocked before Go. Restarting, changing difficulty, or
+switching modes returns to Ready. Switching windows or hiding the tab during a
+countdown cancels it; click Start again when ready.
+
+Run `npm test`, `npm run lint`, and `npm run build` to check changes. Countdown
+timing and its metronome transition are covered in `sessionStart.test.mjs`, and
+the start overlay's rendered states are covered in `sharedComponents.test.mjs`.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

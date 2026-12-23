@@ -10,7 +10,7 @@ interface AnimatedLetter {
 }
 
 export function useLetterRain(firstLetterId: number, count: number, pacing: RainPacing, timeline?: LetterTimeline,
-  onPracticeExpired?: (ids: readonly number[]) => void, practiceClockRef?: RefObject<PracticeClock | null>) {
+  onPracticeExpired?: (ids: readonly number[]) => void, practiceClockRef?: RefObject<PracticeClock | null>, running = true) {
   const containerRef = useRef<HTMLDivElement>(null);
   const letters = useRef(new Map<number, AnimatedLetter>());
   const clock = useRef({ elapsed: 0, nextSpawn: 0 });
@@ -41,7 +41,7 @@ export function useLetterRain(firstLetterId: number, count: number, pacing: Rain
     }
     letters.current = next;
     if (practiceClockRef && !timeline) {
-      const getTime = () => clock.current.elapsed + (lastSampleTime.current === null || document.hidden ? 0 :
+      const getTime = () => clock.current.elapsed + (!running || lastSampleTime.current === null || document.hidden ? 0 :
         Math.max(0, (performance.now() - lastSampleTime.current) / 1000));
       practiceClockRef.current = {
         getTime,
@@ -49,7 +49,7 @@ export function useLetterRain(firstLetterId: number, count: number, pacing: Rain
         getExpiredIds: () => expiredPracticeIds(getTime(), letters.current.values()),
       };
     }
-  }, [firstLetterId, count, pacing, timeline, onPracticeExpired, practiceClockRef]);
+  }, [firstLetterId, count, pacing, timeline, onPracticeExpired, practiceClockRef, running]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -85,7 +85,7 @@ export function useLetterRain(firstLetterId: number, count: number, pacing: Rain
     if (container.parentElement) observer.observe(container.parentElement);
 
     function tick(time: number) {
-      if (!timeline && previousTime !== null) clock.current.elapsed += (time - previousTime) / 1000;
+      if (!timeline && running && previousTime !== null) clock.current.elapsed += (time - previousTime) / 1000;
       previousTime = time;
       lastSampleTime.current = time;
       const songTime = timeline ? timeline.getTime() : clock.current.elapsed;
@@ -93,12 +93,12 @@ export function useLetterRain(firstLetterId: number, count: number, pacing: Rain
         const state = sampleFall(songTime, letter.hitTime, pacing, letter.endTime, end - start, timeline?.isHolding?.(letter.id));
         const exit = !timeline && onPracticeExpired && songTime >= letter.hitTime
           ? samplePracticeExit(songTime, letter.hitTime, end, bottom) : null;
-        letter.element.style.visibility = (exit ? exit.visible : state.visible) ? "visible" : "hidden";
+        letter.element.style.visibility = running && (exit ? exit.visible : state.visible) ? "visible" : "hidden";
         letter.element.style.transform = `translateY(${exit ? exit.y : start + state.progress * (end - start)}px)`;
         letter.element.style.setProperty("--tail-length", `${state.tailRemaining}px`);
         letter.element.style.setProperty("--landing-glow", String(state.landingGlow));
       }
-      if (!timeline && onPracticeExpired) {
+      if (!timeline && running && onPracticeExpired) {
         const expired = expiredPracticeIds(songTime, letters.current.values());
         if (expired.length) onPracticeExpired(expired);
       }
@@ -106,7 +106,7 @@ export function useLetterRain(firstLetterId: number, count: number, pacing: Rain
     }
 
     function settlePracticeClock() {
-      if (!timeline && lastSampleTime.current !== null) {
+      if (!timeline && running && lastSampleTime.current !== null) {
         clock.current.elapsed += Math.max(0, (performance.now() - lastSampleTime.current) / 1000);
       }
       lastSampleTime.current = null;
@@ -128,7 +128,7 @@ export function useLetterRain(firstLetterId: number, count: number, pacing: Rain
       observer.disconnect();
       document.removeEventListener("visibilitychange", updateVisibility);
     };
-  }, [firstLetterId, count, pacing, timeline, onPracticeExpired]);
+  }, [firstLetterId, count, pacing, timeline, onPracticeExpired, running]);
 
   return containerRef;
 }

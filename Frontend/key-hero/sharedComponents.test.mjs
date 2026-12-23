@@ -17,8 +17,8 @@ async function loadComponent(name) {
     .replaceAll('"react/jsx-runtime"', JSON.stringify(pathToFileURL(require.resolve("react/jsx-runtime")).href));
   return (await import(`data:text/javascript;base64,${Buffer.from(runnable).toString("base64")}`)).default;
 }
-const [SessionStats, LetterQueue, TypingInput, PracticeArea, ModeControls] = await Promise.all(
-  ["SessionStats", "LetterQueue", "TypingInput", "PracticeArea", "ModeControls"].map(loadComponent),
+const [SessionStats, LetterQueue, TypingInput, PracticeArea, ModeControls, SessionStartOverlay] = await Promise.all(
+  ["SessionStats", "LetterQueue", "TypingInput", "PracticeArea", "ModeControls", "SessionStartOverlay"].map(loadComponent),
 );
 
 test("shared stats count misses in accuracy but not in attempted keystrokes", () => {
@@ -66,4 +66,20 @@ test("mode controls expose the selected mode", () => {
   assert.match(html, /aria-label="Game mode"/);
   assert.match(html, /aria-pressed="false">Practice/);
   assert.match(html, /aria-pressed="true">Music/);
+});
+
+test("the start overlay presents an accessible button and blocks loading starts", () => {
+  const render = (props) => renderToStaticMarkup(createElement(SessionStartOverlay, { phase: "ready", onStart() {}, ...props }));
+  assert.match(render({}), /<button type="button">Start<\/button>/);
+  assert.match(render({ loading: true }), /disabled="">Loading…/);
+  assert.match(render({ disabled: true }), /disabled="">Start/);
+  assert.match(render({ phase: "countdown", countdown: 4 }), /role="status".*<strong>4<\/strong>/);
+  assert.match(render({ phase: "playing", countdown: 0 }), /session-start-go.*<strong>Go<\/strong>/);
+  assert.equal(render({ phase: "playing", countdown: null }), "");
+});
+
+test("the typing input can be disabled without autofocus before Go", () => {
+  const html = renderToStaticMarkup(createElement(TypingInput, { label: "Practice", disabled: true }));
+  assert.match(html, /disabled=""/);
+  assert.doesNotMatch(html, /autofocus/i);
 });
