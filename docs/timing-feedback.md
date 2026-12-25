@@ -14,8 +14,8 @@ composition and input-only events use their receipt time. For batched input, the
 latest letter with an available scheduled arrival supplies the final feedback.
 
 Practice exposes current time and letter arrival times through `PracticeClock`.
-Between animation frames its readout interpolates from the last frame timestamp,
-and the clock freezes while the tab is hidden. Expired IDs are resolved before
+`usePracticeClock` reads elapsed visible practice time from a monotonic origin,
+independently of rendering, and freezes while the tab is hidden. Expired IDs are resolved before
 input so timing belongs to the current target rather than a missed predecessor.
 Unanswered expiry displays miss. Its existing 0.4-second grace period remains.
 

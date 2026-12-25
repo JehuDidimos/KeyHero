@@ -7,9 +7,11 @@ import "./styles/TypingPractice.css";
 
 export default function TypingPractice() {
   const [mode, setMode] = useState<GameMode>("practice");
-  return <main className="typing-practice">
-    <GameHeader />
-    <ModeControls mode={mode} onChange={setMode} />
-    {mode === "practice" ? <PracticeSession /> : <MusicPractice />}
-  </main>;
+  return (
+    <main className="typing-practice">
+      <GameHeader />
+      <ModeControls mode={mode} onChange={setMode} />
+      {mode === "practice" ? <PracticeSession /> : <MusicPractice />}
+    </main>
+  );
 }

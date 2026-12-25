@@ -3,9 +3,17 @@ import test from "node:test";
 import { loadRuleModule } from "./scripts/load-typescript.mjs";
 
 const { scoreAttempt } = await loadRuleModule("scoring");
-const { createPracticeRound, resolvePractice } = await loadRuleModule("practiceRound");
-const { createMusicRound, judgeMusicKey, expireMusicNotes, releaseMusicKey } = await loadRuleModule("musicRound");
-const rewards = [["early", -5], ["late", -5], ["good", 20], ["great", 35], ["perfect", 50]];
+const { createPracticeRound, resolvePractice } =
+  await loadRuleModule("practiceRound");
+const { createMusicRound, judgeMusicKey, expireMusicNotes, releaseMusicKey } =
+  await loadRuleModule("musicRound");
+const rewards = [
+  ["early", -5],
+  ["late", -5],
+  ["good", 20],
+  ["great", 35],
+  ["perfect", 50],
+];
 
 test("all reward tiers require the correct letter; misses and wrong letters cost 15", () => {
   for (const [judgment, points] of rewards) {
@@ -18,14 +26,22 @@ test("all reward tiers require the correct letter; misses and wrong letters cost
 
 test("practice applies each letter's own timing reward, including batched input", () => {
   const state = createPracticeRound("a", 5);
-  const next = resolvePractice(state, [], ["a", "a", "a", "a", "a"], "a", rewards.map(([judgment]) => judgment));
+  const next = resolvePractice(
+    state,
+    [],
+    ["a", "a", "a", "a", "a"],
+    "a",
+    rewards.map(([judgment]) => judgment),
+  );
   assert.equal(next.points, 95);
   assert.equal(next.correct, 5);
   assert.equal(state.points, 0);
 });
 
 test("practice allows negative scores and expiry cannot penalize an answered ID twice", () => {
-  let state = resolvePractice(createPracticeRound("a", 2), [], ["z"], "a", ["perfect"]);
+  let state = resolvePractice(createPracticeRound("a", 2), [], ["z"], "a", [
+    "perfect",
+  ]);
   assert.equal(state.points, -15);
   assert.equal(resolvePractice(state, [0], [], "a"), state);
   state = resolvePractice(state, [1], [], "a");
@@ -34,7 +50,13 @@ test("practice allows negative scores and expiry cannot penalize an answered ID 
 });
 
 test("each music timing band yields its specified tap reward", () => {
-  for (const [offset, points] of [[-0.14, -5], [0.14, -5], [0.1, 20], [0.06, 35], [0, 50]]) {
+  for (const [offset, points] of [
+    [-0.14, -5],
+    [0.14, -5],
+    [0.1, 20],
+    [0.06, 35],
+    [0, 50],
+  ]) {
     const initial = createMusicRound([{ id: 0, hitTime: 1 }], "a");
     const hit = judgeMusicKey(initial, "a", 1 + offset);
     assert.equal(hit.points, points);
@@ -67,7 +89,11 @@ test("a successful hold pays its initial timing reward once, at completion", () 
 });
 
 test("early release discards the pending reward and penalizes only once", () => {
-  const holding = judgeMusicKey(createMusicRound([{ id: 0, hitTime: 1, endTime: 3 }], "a"), "a", 1);
+  const holding = judgeMusicKey(
+    createMusicRound([{ id: 0, hitTime: 1, endTime: 3 }], "a"),
+    "a",
+    1,
+  );
   const failed = releaseMusicKey(holding, "a", 2);
   assert.equal(failed.points, -15);
   assert.equal(failed.pendingHoldPoints[0], null);

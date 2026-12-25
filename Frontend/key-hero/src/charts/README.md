@@ -73,7 +73,7 @@ node scripts/convert-beat-saber.mjs 'C:\Users\jehud\Downloads\3cee0 (BLUE - Hezz
 ```
 
 The converter reads `Info.dat`, `BPMInfo.dat`, `EasyStandard.dat`, and the matching
-audio. It writes `src/beatmaps/blue.json` and `src/assets/blue.ogg`, leaving the
+audio. It writes `src/charts/blue.json` and `src/assets/blue.ogg`, leaving the
 downloaded source files unchanged. Simultaneous color notes, if present, become
 one slot per unique beat; this chart has none.
 

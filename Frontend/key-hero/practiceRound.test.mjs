@@ -2,31 +2,62 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadRuleModule } from "./scripts/load-typescript.mjs";
 
-const { createPracticeRound, resolvePractice, expiredPracticeIds, samplePracticeExit } = await loadRuleModule("practiceRound");
-const start = () => ({ ...createPracticeRound("a", 3, 10), letters: ["a", "s", "d"] });
+const {
+  createPracticeRound,
+  resolvePractice,
+  expiredPracticeIds,
+  samplePracticeExit,
+} = await loadRuleModule("practiceRound");
+const start = () => ({
+  ...createPracticeRound("a", 3, 10),
+  letters: ["a", "s", "d"],
+});
 
 test("the exit starts at the target, moves halfway in 0.2s, and finishes at the 0.4s deadline", () => {
-  assert.deepEqual(samplePracticeExit(5, 5, 300, 360), { y: 300, visible: true });
+  assert.deepEqual(samplePracticeExit(5, 5, 300, 360), {
+    y: 300,
+    visible: true,
+  });
   const halfway = samplePracticeExit(5.2, 5, 300, 360);
   assert.ok(Math.abs(halfway.y - 330) < 1e-9);
   assert.equal(halfway.visible, true);
-  assert.deepEqual(samplePracticeExit(5.4, 5, 300, 360), { y: 360, visible: false });
+  assert.deepEqual(samplePracticeExit(5.4, 5, 300, 360), {
+    y: 360,
+    visible: false,
+  });
   assert.deepEqual(expiredPracticeIds(5.4, [{ id: 10, hitTime: 5 }]), [10]);
 });
 
 test("resizing changes exit distance but preserves deadline and normalized progress", () => {
-  for (const [target, bottom] of [[200, 260], [400, 500], [150, 190]]) {
-    assert.ok(Math.abs(samplePracticeExit(5.2, 5, target, bottom).y - (target + bottom) / 2) < 1e-9);
-    assert.deepEqual(samplePracticeExit(5.4, 5, target, bottom), { y: bottom, visible: false });
+  for (const [target, bottom] of [
+    [200, 260],
+    [400, 500],
+    [150, 190],
+  ]) {
+    assert.ok(
+      Math.abs(
+        samplePracticeExit(5.2, 5, target, bottom).y - (target + bottom) / 2,
+      ) < 1e-9,
+    );
+    assert.deepEqual(samplePracticeExit(5.4, 5, target, bottom), {
+      y: bottom,
+      visible: false,
+    });
   }
 });
 
 test("delayed frames finish the exit without overshoot", () => {
-  assert.deepEqual(samplePracticeExit(10, 5, 300, 360), { y: 360, visible: false });
+  assert.deepEqual(samplePracticeExit(10, 5, 300, 360), {
+    y: 360,
+    visible: false,
+  });
 });
 
 test("an unanswered target expires only at arrival plus the grace period", () => {
-  const beats = [{ id: 10, hitTime: 5 }, { id: 11, hitTime: 6 }];
+  const beats = [
+    { id: 10, hitTime: 5 },
+    { id: 11, hitTime: 6 },
+  ];
   assert.deepEqual(expiredPracticeIds(5.399, beats), []);
   assert.deepEqual(expiredPracticeIds(5.4, beats), [10]);
   assert.deepEqual(expiredPracticeIds(6.4, beats), [10, 11]);

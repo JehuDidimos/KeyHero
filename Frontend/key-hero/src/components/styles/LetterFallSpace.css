@@ -41,7 +41,7 @@
   left: 50%;
   bottom: 50%;
   transform: translateX(-50%);
-  width: .35rem;
+  width: 0.35rem;
   height: var(--tail-length, 0px);
   border-radius: 999px;
   background: linear-gradient(to bottom, transparent, #edc76b25 35%, #edc76ba6);
@@ -57,7 +57,12 @@
   height: 1.4rem;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: radial-gradient(circle, #fff2ba80, #edc76b30 40%, transparent 70%);
+  background: radial-gradient(
+    circle,
+    #fff2ba80,
+    #edc76b30 40%,
+    transparent 70%
+  );
   z-index: -1;
   opacity: var(--landing-glow, 0);
 }

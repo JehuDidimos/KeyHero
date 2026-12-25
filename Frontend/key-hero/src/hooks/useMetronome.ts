@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import type { PracticeClock } from "./practiceRound";
-import { createKick, scheduleBeatWindow } from "./metronome";
+import type { PracticeClock } from "../game/practiceRound";
+import { createKick, scheduleBeatWindow } from "../audio/metronome";
 
-export function useMetronome(bpm: number, practiceClockRef: RefObject<PracticeClock | null>, resetKey: number,
-  active = true, getTime?: () => number) {
+export function useMetronome(
+  bpm: number,
+  practiceClockRef: RefObject<PracticeClock | null>,
+  resetKey: number,
+  active = true,
+  getTime?: () => number,
+) {
   const audioRef = useRef<AudioContext | null>(null);
   const gainRef = useRef<GainNode | null>(null);
   const [enabled, setEnabled] = useState(true);
@@ -26,10 +31,13 @@ export function useMetronome(bpm: number, practiceClockRef: RefObject<PracticeCl
         gainRef.current = gain;
       }
       await context.resume(); // Called from the button's user gesture.
-      if (context.state !== "closed" && audioRef.current === context) setAudioReady(true);
+      if (context.state !== "closed" && audioRef.current === context)
+        setAudioReady(true);
     } catch {
       setError("Could not start the metronome. Try turning it on again.");
-    } finally { setStarting(false); }
+    } finally {
+      setStarting(false);
+    }
   }
 
   async function toggle() {
@@ -45,7 +53,12 @@ export function useMetronome(bpm: number, practiceClockRef: RefObject<PracticeCl
   function changeVolume(value: number) {
     const next = Math.max(0, Math.min(1, value));
     setVolume(next);
-    if (gainRef.current && audioRef.current) gainRef.current.gain.setTargetAtTime(next, audioRef.current.currentTime, 0.015);
+    if (gainRef.current && audioRef.current)
+      gainRef.current.gain.setTargetAtTime(
+        next,
+        audioRef.current.currentTime,
+        0.015,
+      );
   }
 
   function prepare() {
@@ -77,19 +90,35 @@ export function useMetronome(bpm: number, practiceClockRef: RefObject<PracticeCl
       const window = scheduleBeatWindow(time, bpm, cursor);
       cursor = window.nextBeat;
       for (const beat of window.beats) {
-        const voice = createKick(context!, gain!, context!.currentTime + beat.time - time, beat.accent);
+        const voice = createKick(
+          context!,
+          gain!,
+          context!.currentTime + beat.time - time,
+          beat.accent,
+        );
         voices.add(voice);
         voice.oscillator.onended = () => {
-          voice.oscillator.disconnect(); voice.envelope.disconnect(); voices.delete(voice);
+          voice.oscillator.disconnect();
+          voice.envelope.disconnect();
+          voices.delete(voice);
         };
       }
     }
     function visibilityChanged() {
       cancelVoices();
       if (document.hidden) void context!.suspend().catch(() => {});
-      else void context!.resume().then(() => { if (!disposed) schedule(); }).catch(() => {
-        if (!disposed) { setEnabled(false); setError("Press Metronome to resume audio."); }
-      });
+      else
+        void context!
+          .resume()
+          .then(() => {
+            if (!disposed) schedule();
+          })
+          .catch(() => {
+            if (!disposed) {
+              setEnabled(false);
+              setError("Press Metronome to resume audio.");
+            }
+          });
     }
     const timer = window.setInterval(schedule, 25);
     document.addEventListener("visibilitychange", visibilityChanged);
@@ -102,10 +131,14 @@ export function useMetronome(bpm: number, practiceClockRef: RefObject<PracticeCl
     };
   }, [enabled, audioReady, bpm, resetKey, practiceClockRef, active, getTime]);
 
-  useEffect(() => () => {
-    const context = audioRef.current;
-    if (context && context.state !== "closed") void context.close().catch(() => {});
-  }, []);
+  useEffect(
+    () => () => {
+      const context = audioRef.current;
+      if (context && context.state !== "closed")
+        void context.close().catch(() => {});
+    },
+    [],
+  );
 
   return { enabled, starting, volume, error, toggle, changeVolume, prepare };
 }

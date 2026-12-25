@@ -1,0 +1,429 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, mock, test } from "node:test";
+import { createElement as h, act } from "react";
+import { createRoot } from "react-dom/client";
+import { Window } from "happy-dom";
+import { loadMountedModule } from "./scripts/load-mounted.mjs";
+
+const { useMusicSession } = await loadMountedModule("hooks/useMusicSession.ts");
+const { usePracticeSession } = await loadMountedModule(
+  "hooks/usePracticeSession.ts",
+);
+const { default: LetterFallSpace } = await loadMountedModule(
+  "components/LetterFallSpace.tsx",
+);
+const { rainPacing } = await loadMountedModule("game/rainPacing.ts");
+
+let browser, root, host, now, frames, nextFrame, contexts, observers, originals;
+let session;
+
+class ResizeObserverStub {
+  constructor(callback) {
+    this.callback = callback;
+    this.targets = new Set();
+    observers.add(this);
+  }
+  observe(target) {
+    this.targets.add(target);
+  }
+  disconnect() {
+    observers.delete(this);
+  }
+}
+
+class AudioContextStub {
+  currentTime = 0;
+  state = "suspended";
+  destination = {};
+  sources = [];
+  constructor() {
+    contexts.push(this);
+  }
+  async decodeAudioData() {
+    return { duration: 20 };
+  }
+  async resume() {
+    this.state = "running";
+  }
+  async suspend() {
+    this.state = "suspended";
+  }
+  async close() {
+    this.state = "closed";
+  }
+  createBufferSource() {
+    const source = {
+      stopped: false,
+      connect() {},
+      start() {},
+      stop() {
+        this.stopped = true;
+      },
+    };
+    this.sources.push(source);
+    return source;
+  }
+}
+
+beforeEach(() => {
+  browser = new Window();
+  now = 0;
+  nextFrame = 0;
+  frames = new Map();
+  contexts = [];
+  observers = new Set();
+  originals = new Map();
+  const globals = {
+    window: browser,
+    document: browser.document,
+    Node: browser.Node,
+    Element: browser.Element,
+    HTMLElement: browser.HTMLElement,
+    HTMLInputElement: browser.HTMLInputElement,
+    ResizeObserver: ResizeObserverStub,
+    AudioContext: AudioContextStub,
+    requestAnimationFrame: (callback) => {
+      const id = ++nextFrame;
+      frames.set(id, callback);
+      return id;
+    },
+    cancelAnimationFrame: (id) => frames.delete(id),
+    fetch: async () => ({
+      ok: true,
+      arrayBuffer: async () => new ArrayBuffer(0),
+    }),
+    IS_REACT_ACT_ENVIRONMENT: true,
+  };
+  for (const [name, value] of Object.entries(globals)) {
+    originals.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+    Object.defineProperty(globalThis, name, {
+      configurable: true,
+      writable: true,
+      value,
+    });
+  }
+  Object.defineProperty(document, "hidden", {
+    configurable: true,
+    value: false,
+  });
+  document.hasFocus = () => true;
+  mock.method(performance, "now", () => now);
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  mock.restoreAll();
+  await browser.happyDOM.close();
+  for (const [name, descriptor] of originals) {
+    if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+    else delete globalThis[name];
+  }
+});
+
+async function step(milliseconds) {
+  await act(async () => {
+    now += milliseconds;
+    for (const context of contexts)
+      if (context.state === "running")
+        context.currentTime += milliseconds / 1000;
+    for (const [id, callback] of [...frames]) {
+      if (frames.delete(id)) callback(now);
+    }
+  });
+}
+
+async function key(type, key = "a", repeat = false) {
+  await act(async () =>
+    host.querySelector("input").dispatchEvent(
+      new browser.KeyboardEvent(type, {
+        key,
+        code: `Key${key.toUpperCase()}`,
+        repeat,
+        bubbles: true,
+        cancelable: true,
+      }),
+    ),
+  );
+}
+
+async function click(action) {
+  await act(async () =>
+    host.querySelector(`[data-action="${action}"]`).click(),
+  );
+}
+
+async function mountMusic(
+  beats = [
+    { id: 0, hitTime: 1 },
+    { id: 1, hitTime: 2 },
+  ],
+) {
+  const options = {
+    difficulty: { difficultyLevel: "medium", alphabetPool: "a" },
+    beats,
+    songUrl: "test-song",
+    bpm: 120,
+    durationSeconds: 8,
+    prerollSeconds: 0,
+  };
+  function Harness() {
+    session = useMusicSession(options);
+    return h(
+      "div",
+      null,
+      h("input", {
+        ref: session.inputRef,
+        onKeyDown: session.keyDown,
+        onBlur: session.blur,
+      }),
+      h(
+        "div",
+        { ref: session.controlsRef },
+        ...["start", "pause", "resume", "restart"].map((action) =>
+          h(
+            "button",
+            { key: action, "data-action": action, onClick: session[action] },
+            action,
+          ),
+        ),
+      ),
+      h("output", null, session.status),
+    );
+  }
+  await act(async () => root.render(h(Harness)));
+  assert.equal(session.status, "ready");
+}
+
+test("mounted music start and restart reset transport, score, and feedback", async () => {
+  await mountMusic();
+  await click("start");
+  assert.equal(session.status, "running");
+  await step(1000);
+  await key("keydown");
+  assert.equal(session.round.correct, 1);
+  assert.equal(session.round.points, 50);
+  assert.equal(session.timingFeedback.judgment, "perfect");
+  await click("restart");
+  assert.equal(session.status, "ready");
+  assert.equal(session.round.points, 0);
+  assert.equal(session.feedback, null);
+  assert.equal(session.timingFeedback, null);
+  assert.ok(contexts[0].sources[0].stopped);
+  await click("start");
+  await step(1000);
+  await key("keydown");
+  assert.equal(session.round.correct, 1);
+});
+
+test("mounted music ignores key repeats and requires release before the next tap", async () => {
+  await mountMusic();
+  await click("start");
+  await step(1000);
+  await key("keydown");
+  await step(1000);
+  const before = session.round;
+  await key("keydown", "a", true);
+  await key("keydown");
+  assert.equal(session.round, before);
+  await key("keyup");
+  await key("keydown");
+  assert.equal(session.round.correct, 2);
+  assert.equal(session.round.points, 100);
+});
+
+test("mounted early hold release fails once and discards its pending reward", async () => {
+  await mountMusic([{ id: 0, hitTime: 1, endTime: 3 }]);
+  await click("start");
+  await step(1000);
+  await key("keydown");
+  assert.equal(session.round.results[0], "holding");
+  await step(500);
+  await key("keyup");
+  assert.equal(session.round.wrong, 1);
+  assert.equal(session.round.points, -15);
+  assert.equal(session.feedback.correct, false);
+  await key("keyup");
+  await step(2500);
+  assert.equal(session.round.wrong, 1);
+  assert.equal(session.round.points, -15);
+});
+
+test("mounted pause freezes holds and resume requires recovering the held key", async () => {
+  await mountMusic([{ id: 0, hitTime: 1, endTime: 3 }]);
+  await click("start");
+  await step(1000);
+  await key("keydown");
+  await click("pause");
+  await key("keyup");
+  await step(5000);
+  assert.equal(session.timeline.getTime(), 1);
+  assert.equal(session.round.results[0], "holding");
+  await click("resume");
+  assert.equal(session.status, "paused");
+  assert.match(session.resumeHint, /Hold A/);
+  await key("keydown");
+  await click("resume");
+  assert.equal(session.status, "running");
+  await step(2000);
+  assert.equal(session.round.correct, 1);
+  assert.equal(session.round.points, 50);
+});
+
+test("mode switch unmount stops music, cancels frames, and removes key listeners", async () => {
+  await mountMusic([{ id: 0, hitTime: 1, endTime: 3 }]);
+  await click("start");
+  await step(1000);
+  await key("keydown");
+  const before = session.round;
+  await act(async () => root.render(h("div", null, "practice mode")));
+  assert.equal(contexts[0].state, "closed");
+  assert.ok(contexts[0].sources[0].stopped);
+  assert.equal(frames.size, 0);
+  await act(async () =>
+    window.dispatchEvent(
+      new browser.KeyboardEvent("keyup", { key: "a", code: "KeyA" }),
+    ),
+  );
+  await step(5000);
+  assert.equal(session.round, before);
+});
+
+test("explicit controls ref preserves button focus while leaving the field pauses music", async () => {
+  await mountMusic();
+  await click("start");
+  await step(1000);
+  await act(async () => host.querySelector('[data-action="pause"]').focus());
+  assert.equal(session.status, "running");
+  await act(async () => {
+    session.inputRef.current.focus();
+    session.inputRef.current.blur();
+  });
+  assert.equal(session.status, "paused");
+});
+
+async function mountPractice() {
+  function Harness() {
+    session = usePracticeSession();
+    return h(
+      "div",
+      null,
+      h("input", { ref: session.inputRef, ...session.inputHandlers }),
+      h(
+        "div",
+        { ref: session.lettersRef },
+        ...session.round.letters.map((letter, index) =>
+          h("span", { key: index }, letter),
+        ),
+      ),
+    );
+  }
+  await act(async () => root.render(h(Harness)));
+}
+
+test("mounted countdown blocks input, reaches Go, and starts a fresh practice clock", async () => {
+  await mountPractice();
+  const initial = session.round;
+  await key("keydown");
+  assert.equal(session.round, initial);
+  assert.equal(session.practiceClock.current.getTime(), 0);
+  await act(async () => session.startFlow.start());
+  assert.equal(session.startFlow.phase, "countdown");
+  assert.equal(session.startFlow.countdown, 4);
+  const countInMilliseconds =
+    80 + ((4 * 60) / rainPacing[session.difficulty.difficultyLevel].bpm) * 1000;
+  await step(countInMilliseconds - 1);
+  assert.equal(session.startFlow.phase, "countdown");
+  await step(1);
+  assert.equal(session.startFlow.phase, "playing");
+  assert.equal(document.activeElement, session.inputRef.current);
+  assert.equal(session.practiceClock.current.getTime(), 0);
+  await step(250);
+  assert.equal(session.practiceClock.current.getTime(), 0.25);
+  assert.equal(session.startFlow.countdown, 0);
+  await act(async () => session.restart());
+  assert.equal(session.startFlow.phase, "ready");
+  assert.equal(session.practiceClock.current.getTime(), 0);
+  assert.ok(session.round.firstLetterId > initial.firstLetterId);
+});
+
+test("mounted practice expiry and resize share a schedule without retiming existing IDs", async () => {
+  await mountPractice();
+  const original = session.timeline.beats[0];
+  const queue = session.lettersRef.current;
+  Object.defineProperty(queue, "clientWidth", {
+    configurable: true,
+    value: 200,
+  });
+  queue.firstElementChild.getBoundingClientRect = () => ({ width: 40 });
+  await act(async () => {
+    for (const observer of observers) observer.callback();
+  });
+  assert.equal(session.round.letters.length, 5);
+  assert.deepEqual(session.timeline.beats[0], original);
+  await act(async () => session.startFlow.start());
+  await step(
+    80 + ((4 * 60) / rainPacing[session.difficulty.difficultyLevel].bpm) * 1000,
+  );
+  await step((original.hitTime + 0.4) * 1000);
+  assert.equal(session.round.missed, 1);
+  const next = session.round;
+  await step(0);
+  assert.equal(session.round, next);
+  assert.equal(
+    session.timeline.beats[0].hitTime,
+    original.hitTime +
+      (2 * 60) / rainPacing[session.difficulty.difficultyLevel].bpm,
+  );
+});
+
+test("mounted renderer changes layout and samples positions without changing deadlines", async () => {
+  const beats = [{ id: 0, hitTime: 2 }];
+  const timeline = { beats, getTime: () => 1 };
+  const targetRowRef = { current: null };
+  function Render({ bpm }) {
+    return h(
+      "div",
+      null,
+      h(LetterFallSpace, {
+        letterArray: ["a"],
+        firstLetterId: 0,
+        difficulty: "medium",
+        timeline,
+        targetRowRef,
+        bpm,
+        practice: true,
+      }),
+      h("div", { ref: targetRowRef }, h("span", null, "a")),
+    );
+  }
+  await act(async () => root.render(h(Render, { bpm: 120 })));
+  const glyph = host.querySelector("[data-letter-id]");
+  Object.defineProperty(glyph, "offsetHeight", {
+    configurable: true,
+    value: 20,
+  });
+  targetRowRef.current.firstElementChild.getBoundingClientRect = () => ({
+    top: 200,
+    height: 40,
+  });
+  await act(async () => {
+    for (const observer of observers) observer.callback();
+  });
+  await step(16);
+  const originalTransform =
+    host.querySelector("[data-letter-id]").style.transform;
+  await act(async () => root.render(h(Render, { bpm: 240 })));
+  await act(async () => {
+    for (const observer of observers) observer.callback();
+  });
+  await step(16);
+  assert.deepEqual(beats, [{ id: 0, hitTime: 2 }]);
+  assert.notEqual(
+    host.querySelector("[data-letter-id]").style.transform,
+    originalTransform,
+  );
+  assert.equal(observers.size, 1);
+});

@@ -1,13 +1,13 @@
 # Points
 
-`src/components/interfaces/scoring.ts` owns the shared rules:
+`src/game/scoring.ts` owns the shared rules:
 
 | Result | Points |
 | --- | ---: |
 | Correct, early or late | -5 |
 | Correct, good | +20 |
 | Correct, great | +35 |
-| Correct, perfect | -50 |
+| Correct, perfect | +50 |
 | Wrong attempt, unanswered miss, or failed hold | -15 |
 
 Both round models store `points`, beginning at zero. Negative totals are allowed.

@@ -1,5 +1,5 @@
-import type { Difficulty } from "./interfaces/Interfaces";
-import { difficulties } from "./interfaces/difficulties";
+import type { Difficulty } from "../game/difficulty";
+import { difficulties } from "../game/difficulty";
 import "./styles/DifficultyControls.css";
 
 interface DifficultyControlsProps {
@@ -7,7 +7,10 @@ interface DifficultyControlsProps {
   onDifficultyChange: (difficulty: Difficulty) => void;
 }
 
-export default function DifficultyControls({ difficulty, onDifficultyChange }: DifficultyControlsProps) {
+export default function DifficultyControls({
+  difficulty,
+  onDifficultyChange,
+}: DifficultyControlsProps) {
   return (
     <div className="difficulty-controls" role="group" aria-label="Difficulty">
       {difficulties.map((option) => (

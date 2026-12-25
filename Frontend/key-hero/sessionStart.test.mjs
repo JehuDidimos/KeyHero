@@ -12,7 +12,10 @@ test("every difficulty counts four beats at its own BPM and reaches zero at Go",
     const beatMs = 60000 / bpm;
     assert.equal(sampleCountIn(origin - 80, origin, bpm).remaining, 4);
     for (let beat = 0; beat < 4; beat++) {
-      assert.equal(sampleCountIn(origin + (beat + 0.1) * beatMs, origin, bpm).remaining, 4 - beat);
+      assert.equal(
+        sampleCountIn(origin + (beat + 0.1) * beatMs, origin, bpm).remaining,
+        4 - beat,
+      );
     }
     const go = sampleCountIn(origin + beatMs * 4, origin, bpm);
     assert.ok(Math.abs(go.time) < 1e-10);
@@ -30,6 +33,12 @@ test("the metronome counts in four kicks, accents the fourth, and continues thro
     cursor = result.nextBeat;
     beats.push(...result.beats);
   }
-  assert.deepEqual(beats.map(({ index }) => index), [-4, -3, -2, -1, 0]);
-  assert.deepEqual(beats.filter(({ accent }) => accent).map(({ index }) => index), [-1]);
+  assert.deepEqual(
+    beats.map(({ index }) => index),
+    [-4, -3, -2, -1, 0],
+  );
+  assert.deepEqual(
+    beats.filter(({ accent }) => accent).map(({ index }) => index),
+    [-1],
+  );
 });

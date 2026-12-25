@@ -1,6 +1,6 @@
 # Difficulty BPM and four-beat travel
 
-Configure `src/components/interfaces/rainPacing.ts`. `travelBeats` is a single
+Configure `src/game/rainPacing.ts`. `travelBeats` is a single
 shared constant set to 4. Each difficulty specifies its practice `bpm` and
 `spawnEveryBeats`. Current spawn spacing preserves the user's two-beat setting:
 

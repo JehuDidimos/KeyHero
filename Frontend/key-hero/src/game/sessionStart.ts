@@ -5,5 +5,11 @@ export const countInBeats = 4;
 export function sampleCountIn(nowMs: number, originMs: number, bpm: number) {
   const beatSeconds = 60 / bpm;
   const time = (nowMs - originMs) / 1000 - countInBeats * beatSeconds;
-  return { time, remaining: Math.min(countInBeats, Math.max(0, Math.ceil(-time / beatSeconds))) };
+  return {
+    time,
+    remaining: Math.min(
+      countInBeats,
+      Math.max(0, Math.ceil(-time / beatSeconds)),
+    ),
+  };
 }

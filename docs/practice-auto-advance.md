@@ -5,14 +5,19 @@ incorrect. An unanswered letter also advances automatically 0.4 seconds after
 its scheduled arrival at the target. `practiceGracePeriod` in `practiceRound.ts`
 controls this allowance. Misses have a separate counter and count toward accuracy.
 
-The animation hook supplies expiry IDs using its existing practice clock and
-arrival schedule. Input checks that same schedule before judging a key, and both
+`usePracticeSession` owns target IDs, letters, deadlines, and expiry. The pure
+`game/practiceSchedule.ts` module initializes and replenishes that schedule.
+`usePracticeClock` supplies visible practice time independently of animation.
+Input checks that same schedule before judging a key, and both
 paths resolve against the latest round by stable letter ID. Stale expiry events
 cannot consume an already answered letter. Delayed frames expire all passed
 targets still in the visible queue without changing the remaining arrival times.
 
 The practice clock pauses while the tab is hidden. Restart and difficulty changes
-clear the results and remount the animation to start a fresh clock. Consuming the
+clear the results, reset the controller clock, and initialize a fresh schedule.
+Resize adds enough targets for the viewport without retiming existing IDs.
+`useLetterRain` only samples visual positions using an explicit target row ref.
+Consuming the
 entire queue through typing or misses does not implicitly reset the clock.
 
 After reaching the target, an unanswered practice glyph continues down to the

@@ -1,8 +1,45 @@
-.session-start-overlay { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; border-radius: inherit; background: #0d1b26db; color: #c8d5de; }
-.session-start-overlay button { color: var(--accent); border: 1px solid #49606b; border-radius: .5rem; padding: .8rem 2rem; font-size: 1rem; }
-.session-start-overlay button:disabled { opacity: .5; cursor: default; }
-.session-start-overlay > span { font-size: .9rem; }
-.session-start-overlay [role="status"] { display: flex; flex-direction: column; align-items: center; gap: .75rem; }
-.session-start-overlay strong { font-size: 3rem; font-weight: 500; color: var(--accent); }
-.session-start-overlay [role="status"] span { font-size: .8rem; }
-.session-start-go { pointer-events: none; background: transparent; }
+.session-start-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  border-radius: inherit;
+  background: #0d1b26db;
+  color: #c8d5de;
+}
+.session-start-overlay button {
+  color: var(--accent);
+  border: 1px solid #49606b;
+  border-radius: 0.5rem;
+  padding: 0.8rem 2rem;
+  font-size: 1rem;
+}
+.session-start-overlay button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.session-start-overlay > span {
+  font-size: 0.9rem;
+}
+.session-start-overlay [role="status"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+.session-start-overlay strong {
+  font-size: 3rem;
+  font-weight: 500;
+  color: var(--accent);
+}
+.session-start-overlay [role="status"] span {
+  font-size: 0.8rem;
+}
+.session-start-go {
+  pointer-events: none;
+  background: transparent;
+}

@@ -1,16 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-type PlaybackStatus = "loading" | "ready" | "starting" | "running" | "paused" | "ended" | "error";
+type PlaybackStatus =
+  "loading" | "ready" | "starting" | "running" | "paused" | "ended" | "error";
 
 /** A scheduled Web Audio source and the letters share AudioContext.currentTime. */
-export function useSongPlayback(url: string, preroll: number, finishTime: number) {
+export function useSongPlayback(
+  url: string,
+  preroll: number,
+  finishTime: number,
+) {
   const transport = useRef<{
     context: AudioContext | null;
     buffer: AudioBuffer | null;
     source: AudioBufferSourceNode | null;
     origin: number;
     status: PlaybackStatus;
-  }>({ context: null, buffer: null, source: null, origin: 0, status: "loading" });
+  }>({
+    context: null,
+    buffer: null,
+    source: null,
+    origin: 0,
+    status: "loading",
+  });
   const [status, setStatus] = useState<PlaybackStatus>("loading");
   const [time, setTime] = useState(-preroll);
   const [error, setError] = useState("");
@@ -20,15 +31,23 @@ export function useSongPlayback(url: string, preroll: number, finishTime: number
   const getTime = useCallback(() => {
     const state = transport.current;
     if (state.status === "ended") return finishTime;
-    if (state.status === "running" || state.status === "paused" || (state.status === "starting" && state.source)) {
-      return Math.min(finishTime, (state.context?.currentTime ?? 0) - state.origin);
+    if (
+      state.status === "running" ||
+      state.status === "paused" ||
+      (state.status === "starting" && state.source)
+    ) {
+      return Math.min(
+        finishTime,
+        (state.context?.currentTime ?? 0) - state.origin,
+      );
     }
     return -preroll;
   }, [finishTime, preroll]);
 
   const pause = useCallback(() => {
     const state = transport.current;
-    if (!["running", "starting"].includes(state.status) || !state.context) return;
+    if (!["running", "starting"].includes(state.status) || !state.context)
+      return;
     playAttempt.current++;
     // An interrupted count-in must be started again deliberately.
     if (!state.source || getTime() < 0) {
@@ -53,10 +72,18 @@ export function useSongPlayback(url: string, preroll: number, finishTime: number
     async function load() {
       try {
         context = new AudioContext();
-        transport.current = { context, buffer: null, source: null, origin: 0, status: "loading" };
+        transport.current = {
+          context,
+          buffer: null,
+          source: null,
+          origin: 0,
+          status: "loading",
+        };
         const response = await fetch(url, { signal: abort.signal });
         if (!response.ok) throw new Error("Audio could not be loaded.");
-        const buffer = await context.decodeAudioData(await response.arrayBuffer());
+        const buffer = await context.decodeAudioData(
+          await response.arrayBuffer(),
+        );
         if (disposed) return;
         transport.current.buffer = buffer;
         transport.current.status = "ready";
@@ -65,7 +92,9 @@ export function useSongPlayback(url: string, preroll: number, finishTime: number
         if (!disposed) {
           transport.current.status = "error";
           setStatus("error");
-          setError("Could not load the song. Check the connection and try again.");
+          setError(
+            "Could not load the song. Check the connection and try again.",
+          );
         }
       }
     }
@@ -97,7 +126,9 @@ export function useSongPlayback(url: string, preroll: number, finishTime: number
       }
       frame = requestAnimationFrame(tick);
     }
-    const onVisibility = () => { if (document.hidden) pause(); };
+    const onVisibility = () => {
+      if (document.hidden) pause();
+    };
     const onBlur = () => pause();
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("blur", onBlur);
@@ -111,7 +142,12 @@ export function useSongPlayback(url: string, preroll: number, finishTime: number
 
   async function play() {
     const state = transport.current;
-    if (!state.context || !state.buffer || !["ready", "paused"].includes(state.status)) return;
+    if (
+      !state.context ||
+      !state.buffer ||
+      !["ready", "paused"].includes(state.status)
+    )
+      return;
     const resume = state.status === "paused";
     const attempt = ++playAttempt.current;
     state.status = "starting";
@@ -120,7 +156,8 @@ export function useSongPlayback(url: string, preroll: number, finishTime: number
     try {
       // Resume inside the user's click; source scheduling provides a silent count-in.
       await state.context.resume();
-      if (state !== transport.current || state.context.state === "closed") return;
+      if (state !== transport.current || state.context.state === "closed")
+        return;
       if (attempt !== playAttempt.current) return;
       if (state.status !== "starting") {
         void state.context.suspend().catch(() => {});
@@ -141,7 +178,8 @@ export function useSongPlayback(url: string, preroll: number, finishTime: number
       state.status = "running";
       setStatus("running");
     } catch {
-      if (state !== transport.current || attempt !== playAttempt.current) return;
+      if (state !== transport.current || attempt !== playAttempt.current)
+        return;
       state.status = resume ? "paused" : "ready";
       setStatus(state.status);
       setError("Audio could not start. Press play to try again.");

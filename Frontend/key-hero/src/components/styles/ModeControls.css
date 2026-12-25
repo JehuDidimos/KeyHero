@@ -1,3 +1,18 @@
-.mode-controls { display: flex; align-self: flex-start; gap: .25rem; padding: .25rem; margin-bottom: 1.2rem; background: #101f2a; border-radius: .5rem; }
-.mode-controls button { padding: .6rem 1.1rem; border-radius: .3rem; font-size: .8rem; }
-.mode-controls button[aria-pressed="true"] { color: var(--accent); background: #edc76b14; }
+.mode-controls {
+  display: flex;
+  align-self: flex-start;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  margin-bottom: 1.2rem;
+  background: #101f2a;
+  border-radius: 0.5rem;
+}
+.mode-controls button {
+  padding: 0.6rem 1.1rem;
+  border-radius: 0.3rem;
+  font-size: 0.8rem;
+}
+.mode-controls button[aria-pressed="true"] {
+  color: var(--accent);
+  background: #edc76b14;
+}

@@ -1,9 +1,6 @@
 .typing-practice {
   --letter-width: 2.5rem;
   --edge-space: 1.5rem;
-  --accent: #edc76b;
-  --secondary-accent: rgb(106, 216, 246);
-  --muted: #7f97a8;
   width: min(1080px, 100%);
   min-height: 100svh;
   margin: auto;
@@ -11,21 +8,61 @@
   display: flex;
   flex-direction: column;
 }
-.practice-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0 .25rem 1.2rem; font-size: .75rem; }
-.mode-label { color: #a4b9c6; }
-.mode-label > span { color: var(--accent); margin-right: .5rem; }
-button { border: 0; background: transparent; color: var(--muted); cursor: pointer; transition: color .15s, background .15s; }
-button:hover { color: #e3edf4; }
-.practice-footer { display: flex; align-items: center; justify-content: space-between; padding: 1.7rem .25rem; gap: 1rem; }
-.practice-footer button { font-size: .75rem; padding: .65rem; }
-.practice-footer button > span { margin-right: .4rem; font-size: 1.2rem; }
-.bottom-note { margin-top: auto; padding-top: 2rem; display: flex; justify-content: space-between; gap: 1rem; color: #7f97a8; font-size: .6rem; }
-.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.practice-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0 0.25rem 1.2rem;
+  font-size: 0.75rem;
+}
+.mode-label {
+  color: #a4b9c6;
+}
+.mode-label > span {
+  color: var(--accent);
+  margin-right: 0.5rem;
+}
+.practice-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.7rem 0.25rem;
+  gap: 1rem;
+}
+.practice-footer button {
+  font-size: 0.75rem;
+  padding: 0.65rem;
+}
+.practice-footer button > span {
+  margin-right: 0.4rem;
+  font-size: 1.2rem;
+}
+.bottom-note {
+  margin-top: auto;
+  padding-top: 2rem;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  color: #7f97a8;
+  font-size: 0.6rem;
+}
 @media (max-width: 600px) {
-.typing-practice { padding: 1.5rem 1rem; --letter-width: 2rem; }
-.practice-toolbar { flex-direction: column; align-items: flex-start; }
-.bottom-note { flex-direction: column; gap: .6rem; }
+  .typing-practice {
+    padding: 1.5rem 1rem;
+    --letter-width: 2rem;
+  }
+  .practice-toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .bottom-note {
+    flex-direction: column;
+    gap: 0.6rem;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-button, .practice-area { transition: none; }
+  .practice-area {
+    transition: none;
+  }
 }

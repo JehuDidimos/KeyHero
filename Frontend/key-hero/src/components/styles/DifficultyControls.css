@@ -1,7 +1,26 @@
-.difficulty-controls { display: flex; flex-wrap: wrap; gap: .25rem; background: #101f2a; border-radius: .5rem; padding: .25rem; }
-.difficulty-controls button { border-radius: .3rem; padding: .5rem .8rem; font-size: .7rem; text-transform: lowercase; }
-.difficulty-controls button[aria-pressed="true"] { background: #edc76b14; color: var(--accent); }
+.difficulty-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  background: #101f2a;
+  border-radius: 0.5rem;
+  padding: 0.25rem;
+}
+.difficulty-controls button {
+  border-radius: 0.3rem;
+  padding: 0.5rem 0.8rem;
+  font-size: 0.7rem;
+  text-transform: lowercase;
+}
+.difficulty-controls button[aria-pressed="true"] {
+  background: #edc76b14;
+  color: var(--accent);
+}
 @media (max-width: 600px) {
-  .difficulty-controls { width: 100%; }
-  .difficulty-controls button { flex: 1; }
+  .difficulty-controls {
+    width: 100%;
+  }
+  .difficulty-controls button {
+    flex: 1;
+  }
 }
