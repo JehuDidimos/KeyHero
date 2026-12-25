@@ -116,7 +116,7 @@ export default function PracticeSession() {
           missed={round.missed}
           points={round.points}
           announceAttempts
-          lives={6}
+          lives={round.lives}
         />
         <button type="button" onClick={restart}>
           <span aria-hidden="true">↻</span> new letters

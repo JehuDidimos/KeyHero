@@ -15,6 +15,9 @@ const { default: LetterFallSpace } = await loadMountedModule(
 const { default: TimingComponent } = await loadMountedModule(
   "components/TimingComponent.tsx",
 );
+const { default: SessionStats } = await loadMountedModule(
+  "components/SessionStats.tsx",
+);
 const { rainPacing } = await loadMountedModule("game/rainPacing.ts");
 const { useMetronome } = await loadMountedModule("hooks/useMetronome.ts");
 const { createPracticeTempo } = await loadMountedModule(
@@ -340,6 +343,7 @@ async function mountPractice() {
       null,
       h("output", { "data-bpm": true }, session.bpm),
       h(TimingComponent, { feedback: session.timingFeedback }),
+      h(SessionStats, { ...session.round, label: "Practice results" }),
       h("input", { ref: session.inputRef, ...session.inputHandlers }),
       h(
         "div",
@@ -523,7 +527,8 @@ test("sample metronome reports load failure and retries when enabled again", asy
 async function beginPractice() {
   const startingBpm = session.bpm;
   await act(async () => session.startFlow.start());
-  await step(80 + (4 * 60000) / startingBpm);
+  // Cross Go even when a previous round left the test clock at a fractional ms.
+  await step(80 + (4 * 60000) / startingBpm + 1);
   assert.equal(session.startFlow.phase, "playing");
   assert.equal(session.practiceClock.current.getTime(), 0);
 }
@@ -769,6 +774,7 @@ for (const [offsetSeconds, judgment, points] of [
     assert.equal(session.round.wrong, 1);
     assert.equal(session.round.missed, 0);
     assert.equal(session.round.points, -15);
+    assert.equal(session.round.lives, 4);
     assertPracticeFeedback("miss", -15);
   });
 
@@ -782,6 +788,7 @@ for (const [offsetSeconds, judgment, points] of [
     assert.equal(session.round.wrong, 0);
     assert.equal(session.round.missed, 0);
     assert.equal(session.round.points, points);
+    assert.equal(session.round.lives, points < 0 ? 5 : 6);
     assertPracticeFeedback(judgment, points);
   });
 }
@@ -814,6 +821,7 @@ for (const finalCorrect of [false, true]) {
     assert.equal(session.round.missed, 0);
     assert.equal(session.round.firstLetterId, first.id + 2);
     assert.equal(session.round.points, finalCorrect ? -20 : 35);
+    assert.equal(session.round.lives, finalCorrect ? 3 : 4);
     assertPracticeFeedback(
       finalCorrect ? "early" : "miss",
       finalCorrect ? -5 : -15,
@@ -837,6 +845,7 @@ for (const correct of [false, true]) {
     assert.equal(session.round.wrong, Number(!correct));
     assert.equal(session.round.firstLetterId, first.id + 2);
     assert.equal(session.round.points, correct ? 35 : -30);
+    assert.equal(session.round.lives, correct ? 4 : 2);
     assertPracticeFeedback(correct ? "perfect" : "miss", correct ? 50 : -15);
     const resolved = session.round;
     const feedback = session.timingFeedback;
@@ -861,6 +870,7 @@ test("repeated wrong practice attempts trigger fresh Miss animations", async () 
   await practiceInput(wrongPracticeLetter(second.letter));
   assert.equal(session.round.wrong, 2);
   assert.equal(session.round.points, -30);
+  assert.equal(session.round.lives, 2);
   assertPracticeFeedback("miss", -15);
   assert.equal(session.timingFeedback.sequence, sequence + 1);
   assert.notEqual(host.querySelector(".timing-indicator span"), firstAnimation);
@@ -886,4 +896,59 @@ test("practice ignores ready, countdown, noncharacter, and repeated-key events w
   await key("keydown", "a", true);
   assert.equal(session.round, resolved);
   assert.equal(session.timingFeedback, feedback);
+});
+
+test("practice stats follow life deductions, zero clamping, and round resets", async () => {
+  await mountPractice();
+  function assertStats(lives, points) {
+    assert.equal(session.round.lives, lives);
+    assert.equal(session.round.points, points);
+    const values = host
+      .querySelector('[aria-label="Practice results"]')
+      .querySelectorAll("strong");
+    assert.equal(values[0].textContent, String(lives));
+    assert.equal(values[values.length - 1].textContent, String(points));
+  }
+  async function advanceToTarget(offsetSeconds = 0) {
+    const target = session.timeline.targets[0];
+    await step(
+      (target.hitTimeSeconds +
+        offsetSeconds -
+        session.practiceClock.current.getTime()) *
+        1000,
+    );
+    return target;
+  }
+  assertStats(6, 0);
+  await beginPractice();
+  await practiceInput(session.round.letters[0]); // Correct but early.
+  assertStats(5, -5);
+  await practiceInput(wrongPracticeLetter(session.round.letters[0]));
+  assertStats(3, -20); // Wrong and early costs two lives, not three.
+  await advanceToTarget(0.4); // Unanswered expiry.
+  assertStats(1, -35);
+  const late = await advanceToTarget(0.2);
+  await practiceInput(late.letter);
+  assertStats(0, -40);
+  const perfect = await advanceToTarget();
+  await practiceInput(perfect.letter);
+  assertStats(0, 10);
+  assert.equal(
+    session.startFlow.phase,
+    "playing",
+    "zero lives does not end this version of the round",
+  );
+  await act(async () => session.restart());
+  assertStats(6, 0);
+  await beginPractice();
+  await practiceInput(wrongPracticeLetter(session.round.letters[0]));
+  assertStats(4, -15);
+  await act(async () =>
+    session.handleDifficultyChange({
+      difficultyLevel: "hard",
+      alphabetPool: "a",
+    }),
+  );
+  assertStats(6, 0);
+  assert.equal(session.startFlow.phase, "ready");
 });

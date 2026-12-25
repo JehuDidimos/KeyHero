@@ -23,6 +23,29 @@ If batched input reaches a new character without a scheduled arrival yet, it
 receives the minimum correct-input grade (early, -5), never a fabricated perfect.
 Stale expiry IDs cannot penalize an already consumed practice letter.
 
+## Practice lives
+
+`src/game/practiceRound.ts` owns `startingPracticeLives` (6) and the pure
+`practiceLifePenalty(correct, judgment)` rule. Lives belong to the round, alongside
+points, and both update in `resolvePractice` from the same resolved result.
+
+| Practice result | Points | Lives lost |
+| --- | ---: | ---: |
+| Unanswered target or wrong letter | -15 | 2 |
+| Correct letter, early or late | -5 | 1 |
+| Correct letter, good/great/perfect | Existing reward | 0 |
+
+A wrong letter loses two lives total, even with early or late timing. Each
+character in batched input applies its own penalty. Duplicate or stale expiry IDs
+cannot deduct lives for a target that has already been resolved.
+
+`PracticeSession` passes `round.lives` to `SessionStats`; the display does not own
+state or apply deductions. Restart and difficulty changes create a new round with
+six lives. Lives clamp at zero, while input, scoring, and queue progression
+continue. There is no game-over transition in this version. Music is unchanged.
+
+## Music scoring
+
 Music retains its existing ±160 ms acceptance window. An out-of-window or extra
 keypress counts as a wrong attempt (-15) even if its character matches. If the
 note later goes unanswered it also incurs its own miss penalty; those are separate

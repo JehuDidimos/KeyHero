@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { mock, test } from "node:test";
 import { loadRuleModule } from "../scripts/load-typescript.mjs";
 
 const {
@@ -7,6 +7,8 @@ const {
   resolvePractice,
   expiredPracticeIds,
   samplePracticeExit,
+  startingPracticeLives,
+  practiceLifePenalty,
 } = await loadRuleModule("practiceRound");
 const start = () => ({
   ...createPracticeRound("a", 3, 10),
@@ -106,5 +108,188 @@ test("a delayed frame catches up every expired visible target exactly once", () 
 test("restarting resets results and stale expiry IDs cannot affect the new round", () => {
   const fresh = createPracticeRound("f", 3, 13);
   assert.equal(fresh.correct + fresh.wrong + fresh.missed, 0);
+  assert.equal(fresh.lives, startingPracticeLives);
   assert.equal(resolvePractice(fresh, [10, 11, 12], [], "f"), fresh);
+});
+
+test("practice starts with six lives and uses explicit penalties for each result", () => {
+  assert.equal(startingPracticeLives, 6);
+  assert.equal(createPracticeRound("a", 1).lives, startingPracticeLives);
+  for (const [judgment, penalty] of [
+    ["early", 1],
+    ["late", 1],
+    ["good", 0],
+    ["great", 0],
+    ["perfect", 0],
+    ["miss", 2],
+  ]) {
+    assert.equal(practiceLifePenalty(true, judgment), penalty);
+    assert.equal(
+      practiceLifePenalty(false, judgment),
+      2,
+      "wrong letters never stack timing and failure penalties",
+    );
+  }
+});
+
+test("correct practice input updates lives and points from the same timing grade", () => {
+  for (const [judgment, points, penalty] of [
+    ["early", -5, 1],
+    ["late", -5, 1],
+    ["good", 20, 0],
+    ["great", 35, 0],
+    ["perfect", 50, 0],
+  ]) {
+    const initial = start();
+    const next = resolvePractice(initial, [], ["a"], "f", [judgment]);
+    assert.equal(next.points, points);
+    assert.equal(next.lives, startingPracticeLives - penalty);
+    assert.equal(next.correct, 1);
+    assert.equal(
+      initial.lives,
+      startingPracticeLives,
+      "resolution does not mutate the original round",
+    );
+  }
+});
+
+test("wrong input loses exactly two lives and fifteen points at every timing grade", () => {
+  for (const judgment of ["early", "late", "good", "great", "perfect"]) {
+    const next = resolvePractice(start(), [], ["z"], "f", [judgment]);
+    assert.equal(next.points, -15);
+    assert.equal(next.lives, startingPracticeLives - 2);
+    assert.equal(next.wrong, 1);
+    assert.equal(next.missed, 0);
+  }
+});
+
+test("expiry and mixed batched input each deduct lives once for their own results", () => {
+  const next = resolvePractice(start(), [10], ["s", "z", "f"], "f", [
+    "perfect",
+    "early",
+    "late",
+  ]);
+  assert.equal(next.missed, 1);
+  assert.equal(next.correct, 2);
+  assert.equal(next.wrong, 1);
+  assert.equal(next.firstLetterId, 14);
+  assert.equal(next.points, 15);
+  assert.equal(next.lives, 1);
+  assert.equal(resolvePractice(next, [10, 11, 12, 13], [], "f"), next);
+});
+
+test("duplicate and stale expiry IDs cannot deduct lives for resolved targets", () => {
+  const typed = resolvePractice(start(), [], ["z"], "f", ["early"]);
+  assert.equal(typed.lives, startingPracticeLives - 2);
+  assert.equal(resolvePractice(typed, [10, 10], [], "f"), typed);
+  const expired = resolvePractice(start(), [10, 10, 11, 11], [], "f");
+  assert.equal(expired.missed, 2);
+  assert.equal(expired.lives, startingPracticeLives - 4);
+  assert.equal(expired.points, -30);
+  assert.equal(resolvePractice(expired, [10, 11], [], "f"), expired);
+});
+
+test("lives clamp at zero while input, expiry, and scoring continue", () => {
+  const initial = { ...start(), lives: 1 };
+  const failed = resolvePractice(initial, [], ["z"], "f", ["perfect"]);
+  assert.equal(failed.lives, 0);
+  assert.equal(failed.points, -15);
+  const expired = resolvePractice(failed, [11], [], "f");
+  assert.equal(expired.lives, 0);
+  assert.equal(expired.points, -30);
+  const correct = resolvePractice(expired, [], ["d"], "f", ["perfect"]);
+  assert.equal(correct.lives, 0, "successful input does not restore lives");
+  assert.equal(correct.points, 20);
+  assert.equal(correct.firstLetterId, 13);
+  const fresh = createPracticeRound(
+    "f",
+    3,
+    correct.firstLetterId + correct.letters.length,
+  );
+  assert.equal(fresh.lives, startingPracticeLives);
+  assert.equal(fresh.points, 0);
+});
+
+test("a no-op returns the same round without generating replacement letters", () => {
+  const initial = start();
+  const random = mock.method(Math, "random", () => {
+    throw new Error("No-op must not generate letters");
+  });
+  try {
+    assert.equal(resolvePractice(initial, [], [], "f"), initial);
+    assert.equal(resolvePractice(initial, [9, 11, 12, 999], [], "f"), initial);
+    assert.equal(random.mock.callCount(), 0);
+  } finally {
+    random.mock.restore();
+  }
+});
+
+test("expiry stops at the first unexpired target and cannot expire new replacements", () => {
+  const partial = resolvePractice(start(), [10, 12, 999], [], "f");
+  assert.equal(partial.missed, 1);
+  assert.equal(partial.firstLetterId, 11);
+  assert.deepEqual(partial.letters, ["s", "d", "f"]);
+  assert.equal(partial.lastCorrect, null);
+  assert.equal(resolvePractice(partial, [12], [], "f"), partial);
+  const full = resolvePractice(start(), [10, 11, 12, 13, 14], [], "f");
+  assert.equal(full.missed, 3);
+  assert.equal(full.firstLetterId, 13);
+  assert.deepEqual(full.letters, ["f", "f", "f"]);
+});
+
+test("oversized input batches preserve replacement order, scoring, and the original round", () => {
+  const initial = {
+    ...createPracticeRound("a", 3, 10),
+    letters: ["a", "b", "c"],
+  };
+  const original = structuredClone(initial);
+  // Expiry draws d, then each input draws a, b, c, d, a, b in that order.
+  const draws = [0.9, 0.1, 0.3, 0.6, 0.8, 0, 0.4];
+  let drawIndex = 0;
+  const random = mock.method(Math, "random", () => {
+    assert.ok(
+      drawIndex < draws.length,
+      "exactly one replacement per resolved target",
+    );
+    return draws[drawIndex++];
+  });
+  try {
+    const next = resolvePractice(
+      initial,
+      [10],
+      ["b", "z", "d", "a", "b", "c"],
+      "abcd",
+      ["perfect", "early", "late", "good", "great", "perfect"],
+    );
+    assert.equal(random.mock.callCount(), 7);
+    assert.deepEqual(next.letters, ["d", "a", "b"]);
+    assert.equal(next.firstLetterId, 17);
+    assert.equal(next.correct, 5);
+    assert.equal(next.wrong, 1);
+    assert.equal(next.missed, 1);
+    assert.equal(next.points, 120);
+    assert.equal(next.lives, 1);
+    assert.equal(next.lastCorrect, true);
+    assert.deepEqual(initial, original);
+    assert.notEqual(next.letters, initial.letters);
+  } finally {
+    random.mock.restore();
+  }
+});
+
+test("an initially empty queue still replenishes and resolves subsequent batched input", () => {
+  const next = resolvePractice(
+    createPracticeRound("a", 0, 5),
+    [],
+    ["z", "a", "z"],
+    "a",
+    ["perfect", "good", "early"],
+  );
+  assert.deepEqual(next.letters, ["a"]);
+  assert.equal(next.firstLetterId, 8);
+  assert.equal(next.correct, 1);
+  assert.equal(next.wrong, 2);
+  assert.equal(next.points, -10);
+  assert.equal(next.lives, 2);
+  assert.equal(next.lastCorrect, false);
 });

@@ -49,6 +49,9 @@ animation progress, and metronome beats. Future tempo changes are accounted for
 when a target is scheduled; resizing or displaying a new BPM never retimes it.
 Music keeps its authored chart timing and playback speed.
 
-Lives are displayed only in practice. Correct early/late hits score -5;
-good, great, and perfect hits score 20, 35, and 50. Wrong letters and misses
-cost 15 points. Practice expires unanswered targets 0.4 seconds after arrival.
+Practice starts with six lives. Correct early/late hits cost 5 points and one
+life; good, great, and perfect hits score 20, 35, and 50 with no life loss.
+Wrong letters and unanswered misses cost 15 points and two lives total. Practice
+expires unanswered targets 0.4 seconds after arrival. Lives clamp at zero while
+the round continues, and reset on restart or difficulty changes. The practice
+round rules own deductions; stats display the round's remaining lives.

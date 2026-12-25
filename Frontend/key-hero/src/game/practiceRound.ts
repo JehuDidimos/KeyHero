@@ -2,6 +2,17 @@ import { scoreAttempt } from "./scoring";
 import type { TimingJudgment } from "./timing";
 
 export const practiceGracePeriod = 0.4;
+export const startingPracticeLives = 6;
+
+/** A failed attempt loses two lives total, regardless of its timing grade. */
+export function practiceLifePenalty(
+  correct: boolean,
+  judgment: TimingJudgment,
+): number {
+  if (!correct || judgment === "miss") return 2;
+  if (judgment === "early" || judgment === "late") return 1;
+  return 0;
+}
 
 /** Glyph top reaches the bottom crop at exactly the same instant as its deadline. */
 export function samplePracticeExit(
@@ -42,6 +53,7 @@ export interface PracticeRound {
   wrong: number;
   missed: number;
   points: number;
+  lives: number;
   lastCorrect: boolean | null;
 }
 
@@ -60,8 +72,24 @@ export function createPracticeRound(
     wrong: 0,
     missed: 0,
     points: 0,
+    lives: startingPracticeLives,
     lastCorrect: null,
   };
+}
+
+/** Only a consecutive expired prefix can advance the current queue. */
+function countExpiredTargets(
+  round: PracticeRound,
+  expiredIds: readonly number[],
+): number {
+  const expired = new Set(expiredIds);
+  let expiredTargetCount = 0;
+  while (
+    expiredTargetCount < round.letters.length &&
+    expired.has(round.firstLetterId + expiredTargetCount)
+  )
+    expiredTargetCount++;
+  return expiredTargetCount;
 }
 
 /** Resolve by stable ID so a delayed expiry cannot consume an already typed letter. */
@@ -72,38 +100,42 @@ export function resolvePractice(
   pool: string,
   judgments: readonly Exclude<TimingJudgment, "miss">[] = [],
 ): PracticeRound {
-  const expired = new Set(expiredIds);
-  let missed = 0;
-  while (
-    missed < round.letters.length &&
-    expired.has(round.firstLetterId + missed)
-  )
-    missed++;
-  if (missed === 0 && keys.length === 0) return round;
+  const expiredTargetCount = countExpiredTargets(round, expiredIds);
+  if (expiredTargetCount === 0 && keys.length === 0) return round;
+
   const letters = [...round.letters];
-  const append = () =>
+  const appendReplacement = () =>
     letters.push(pool[Math.floor(Math.random() * pool.length)]);
-  for (let i = 0; i < missed; i++) {
-    letters.shift();
-    append();
-  }
-  let correct = 0;
-  let points = round.points + missed * scoreAttempt(false, "miss");
-  let lastCorrect = missed ? null : round.lastCorrect;
+  for (let i = 0; i < expiredTargetCount; i++) appendReplacement();
+  let points = round.points + expiredTargetCount * scoreAttempt(false, "miss");
+  let lives =
+    round.lives - expiredTargetCount * practiceLifePenalty(false, "miss");
+  let lastCorrect = expiredTargetCount ? null : round.lastCorrect;
+
+  // Read through the queue without shifting it. Append after each resolution so
+  // batches longer than the original queue see replacements in the same order.
+  let nextLetterIndex = expiredTargetCount;
+  let correctInputCount = 0;
   for (const [index, key] of keys.entries()) {
-    lastCorrect = key === letters[0];
-    correct += Number(lastCorrect);
-    points += scoreAttempt(lastCorrect, judgments[index] ?? "early");
-    letters.shift();
-    append();
+    const isCorrect = key === letters[nextLetterIndex];
+    const judgment = judgments[index] ?? "early";
+    correctInputCount += Number(isCorrect);
+    points += scoreAttempt(isCorrect, judgment);
+    lives -= practiceLifePenalty(isCorrect, judgment);
+    lastCorrect = isCorrect;
+    // An empty queue has no letter to consume until the first replacement.
+    nextLetterIndex = Math.min(nextLetterIndex + 1, letters.length);
+    appendReplacement();
   }
+
   return {
-    letters,
-    firstLetterId: round.firstLetterId + missed + keys.length,
-    correct: round.correct + correct,
-    wrong: round.wrong + keys.length - correct,
-    missed: round.missed + missed,
+    letters: letters.slice(nextLetterIndex),
+    firstLetterId: round.firstLetterId + expiredTargetCount + keys.length,
+    correct: round.correct + correctInputCount,
+    wrong: round.wrong + keys.length - correctInputCount,
+    missed: round.missed + expiredTargetCount,
     points,
+    lives: Math.max(0, lives),
     lastCorrect,
   };
 }
