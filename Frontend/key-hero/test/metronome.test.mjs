@@ -31,13 +31,23 @@ test("Start initializes a default-enabled metronome without an off/on toggle", a
       '"react"',
       JSON.stringify(pathToFileURL(require.resolve("react")).href),
     )
+    .replace(
+      'import kickUrl from "../assets/metronome-kick.wav";',
+      'const kickUrl = "test-kick.wav";',
+    )
     .replace('"../audio/metronome"', JSON.stringify(dataUrl(transpile(rules))));
   const { useMetronome } = await import(dataUrl(runnable));
   const contexts = [];
+  let fetchCalls = 0;
+  const sample = await readFile(
+    new URL("../src/assets/metronome-kick.wav", import.meta.url),
+  );
+  const decodedBuffer = { duration: 1 };
   class MockAudioContext {
     state = "suspended";
     gain = { gain: { value: 0 }, connect() {} };
     resumeCalls = 0;
+    decodeCalls = 0;
     constructor() {
       contexts.push(this);
     }
@@ -48,9 +58,27 @@ test("Start initializes a default-enabled metronome without an off/on toggle", a
       this.resumeCalls++;
       this.state = "running";
     }
+    async decodeAudioData(data) {
+      this.decodeCalls++;
+      assert.equal(data.byteLength, sample.byteLength);
+      return decodedBuffer;
+    }
   }
   const original = globalThis.AudioContext;
+  const originalFetch = globalThis.fetch;
   globalThis.AudioContext = MockAudioContext;
+  globalThis.fetch = async (url) => {
+    fetchCalls++;
+    assert.equal(url, "test-kick.wav");
+    return {
+      ok: true,
+      arrayBuffer: async () =>
+        sample.buffer.slice(
+          sample.byteOffset,
+          sample.byteOffset + sample.byteLength,
+        ),
+    };
+  };
   try {
     let metronome;
     function Probe() {
@@ -65,15 +93,26 @@ test("Start initializes a default-enabled metronome without an off/on toggle", a
       "no audio is initialized before a user gesture",
     );
     metronome.prepare();
-    await Promise.resolve();
+    await new Promise(setImmediate);
     assert.equal(contexts.length, 1);
     assert.equal(contexts[0].resumeCalls, 1);
     assert.equal(contexts[0].gain.gain.value, metronome.volume);
     metronome.prepare();
-    await Promise.resolve();
+    await new Promise(setImmediate);
     assert.equal(contexts.length, 1, "subsequent starts reuse the context");
     assert.equal(contexts[0].resumeCalls, 2);
+    assert.equal(
+      fetchCalls,
+      1,
+      "the bundled sample is loaded once per context",
+    );
+    assert.equal(
+      contexts[0].decodeCalls,
+      1,
+      "subsequent starts reuse the decoded sample",
+    );
   } finally {
+    globalThis.fetch = originalFetch;
     if (original === undefined) delete globalThis.AudioContext;
     else globalThis.AudioContext = original;
   }
@@ -117,38 +156,43 @@ test("resume or restart can establish a new cursor from the shared practice cloc
   assert.throws(() => scheduleBeatWindow(0, 0, null), /BPM/);
 });
 
-test("kick synthesis uses a short pitch sweep and gives the accent a stronger envelope", () => {
-  function synth(accent) {
-    const frequency = [],
-      gain = [],
+test("kick playback uses the full supplied buffer at the scheduled time and accents only its gain", () => {
+  const buffer = { duration: 1 };
+  const destination = {};
+  function sampleKick(accent) {
+    const gain = [],
       events = [];
-    const parameter = (log) => ({
-      setValueAtTime: (...args) => log.push(args),
-      exponentialRampToValueAtTime: (...args) => log.push(args),
-    });
-    const oscillator = {
-      frequency: parameter(frequency),
+    const source = {
       connect() {},
       start: (time) => events.push(["start", time]),
       stop: (time) => events.push(["stop", time]),
     };
-    const envelope = { gain: parameter(gain), connect() {} };
-    createKick(
-      { createOscillator: () => oscillator, createGain: () => envelope },
-      {},
+    const envelope = {
+      gain: { setValueAtTime: (...args) => gain.push(args) },
+      connect: (node) => assert.equal(node, destination),
+    };
+    const voice = createKick(
+      { createBufferSource: () => source, createGain: () => envelope },
+      destination,
+      buffer,
       2,
       accent,
     );
-    return { oscillator, frequency, gain, events };
+    return { voice, gain, events };
   }
-  const regular = synth(false),
-    accent = synth(true);
-  assert.equal(regular.oscillator.type, "sine");
-  assert.ok(regular.frequency[0][0] > regular.frequency[1][0]);
-  assert.ok(accent.gain[1][0] > regular.gain[1][0]);
-  assert.deepEqual(regular.events, [
-    ["start", 2],
-    ["stop", 2.2],
-  ]);
-  assert.equal(regular.gain.at(-1)[0], 0.001);
+  const regular = sampleKick(false),
+    accent = sampleKick(true);
+  assert.equal(regular.voice.source.buffer, buffer);
+  assert.equal(accent.voice.source.buffer, buffer);
+  assert.ok(accent.gain[0][0] > regular.gain[0][0]);
+  assert.deepEqual(
+    regular.events,
+    [["start", 2]],
+    "the sample ends naturally without truncation",
+  );
+  assert.equal(
+    regular.voice.source.playbackRate,
+    undefined,
+    "no pitch or playback-rate adjustment is applied",
+  );
 });

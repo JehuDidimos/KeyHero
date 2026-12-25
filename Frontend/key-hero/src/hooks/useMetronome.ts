@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { PracticeClock } from "../game/practiceRound";
 import { createKick, scheduleBeatWindow } from "../audio/metronome";
+import kickUrl from "../assets/metronome-kick.wav";
 
 export function useMetronome(
   bpm: number,
@@ -11,6 +12,8 @@ export function useMetronome(
 ) {
   const audioRef = useRef<AudioContext | null>(null);
   const gainRef = useRef<GainNode | null>(null);
+  const bufferRef = useRef<AudioBuffer | null>(null);
+  const bufferPromiseRef = useRef<Promise<AudioBuffer> | null>(null);
   const [enabled, setEnabled] = useState(true);
   const [audioReady, setAudioReady] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -21,8 +24,9 @@ export function useMetronome(
   async function startAudio() {
     setStarting(true);
     setError("");
+    let context = audioRef.current;
     try {
-      const context = audioRef.current ?? new AudioContext();
+      context ??= new AudioContext();
       audioRef.current = context;
       if (!gainRef.current) {
         const gain = context.createGain();
@@ -30,13 +34,29 @@ export function useMetronome(
         gain.connect(context.destination);
         gainRef.current = gain;
       }
-      await context.resume(); // Called from the button's user gesture.
-      if (context.state !== "closed" && audioRef.current === context)
+      const resumed = context.resume(); // Called from the button's user gesture.
+      if (!bufferPromiseRef.current) {
+        const decodingContext = context;
+        bufferPromiseRef.current = fetch(kickUrl)
+          .then((response) => {
+            if (!response.ok)
+              throw new Error("Kick sample could not be loaded");
+            return response.arrayBuffer();
+          })
+          .then((data) => decodingContext.decodeAudioData(data));
+      }
+      const [, buffer] = await Promise.all([resumed, bufferPromiseRef.current]);
+      if (context.state !== "closed" && audioRef.current === context) {
+        bufferRef.current = buffer;
         setAudioReady(true);
+      }
     } catch {
-      setError("Could not start the metronome. Try turning it on again.");
+      if (audioRef.current === context) {
+        bufferPromiseRef.current = null;
+        setError("Could not start the metronome. Try turning it on again.");
+      }
     } finally {
-      setStarting(false);
+      if (audioRef.current === context) setStarting(false);
     }
   }
 
@@ -68,15 +88,17 @@ export function useMetronome(
   useEffect(() => {
     const context = audioRef.current;
     const gain = gainRef.current;
-    if (!active || !enabled || !audioReady || !context || !gain) return;
+    const buffer = bufferRef.current;
+    if (!active || !enabled || !audioReady || !context || !gain || !buffer)
+      return;
     let cursor: number | null = null;
     let disposed = false;
     const voices = new Set<ReturnType<typeof createKick>>();
     function cancelVoices() {
       for (const voice of voices) {
-        voice.oscillator.onended = null;
-        voice.oscillator.stop();
-        voice.oscillator.disconnect();
+        voice.source.onended = null;
+        voice.source.stop();
+        voice.source.disconnect();
         voice.envelope.disconnect();
       }
       voices.clear();
@@ -93,12 +115,13 @@ export function useMetronome(
         const voice = createKick(
           context!,
           gain!,
+          buffer!,
           context!.currentTime + beat.time - time,
           beat.accent,
         );
         voices.add(voice);
-        voice.oscillator.onended = () => {
-          voice.oscillator.disconnect();
+        voice.source.onended = () => {
+          voice.source.disconnect();
           voice.envelope.disconnect();
           voices.delete(voice);
         };
@@ -134,6 +157,10 @@ export function useMetronome(
   useEffect(
     () => () => {
       const context = audioRef.current;
+      audioRef.current = null;
+      gainRef.current = null;
+      bufferRef.current = null;
+      bufferPromiseRef.current = null;
       if (context && context.state !== "closed")
         void context.close().catch(() => {});
     },

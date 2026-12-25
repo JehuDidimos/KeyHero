@@ -13,6 +13,7 @@ const { default: LetterFallSpace } = await loadMountedModule(
   "components/LetterFallSpace.tsx",
 );
 const { rainPacing } = await loadMountedModule("game/rainPacing.ts");
+const { useMetronome } = await loadMountedModule("hooks/useMetronome.ts");
 
 let browser, root, host, now, frames, nextFrame, contexts, observers, originals;
 let session;
@@ -55,6 +56,9 @@ class AudioContextStub {
     const source = {
       stopped: false,
       connect() {},
+      disconnect() {
+        this.disconnected = true;
+      },
       start() {},
       stop() {
         this.stopped = true;
@@ -62,6 +66,13 @@ class AudioContextStub {
     };
     this.sources.push(source);
     return source;
+  }
+  createGain() {
+    return {
+      gain: { value: 0, setValueAtTime() {}, setTargetAtTime() {} },
+      connect() {},
+      disconnect() {},
+    };
   }
 }
 
@@ -426,4 +437,62 @@ test("mounted renderer changes layout and samples positions without changing dea
     originalTransform,
   );
   assert.equal(observers.size, 1);
+});
+
+test("sample metronome loads once, schedules buffer voices, and cancels them on toggle and unmount", async () => {
+  let schedule;
+  mock.method(window, "setInterval", (callback) => {
+    schedule = callback;
+    return 1;
+  });
+  mock.method(window, "clearInterval", () => {});
+  const fetchMock = mock.method(globalThis, "fetch", async () => ({
+    ok: true,
+    arrayBuffer: async () => new ArrayBuffer(0),
+  }));
+  const clock = { current: { getTime: () => now / 1000 } };
+  function Harness() {
+    session = useMetronome(120, clock, 0);
+    return null;
+  }
+  await act(async () => root.render(h(Harness)));
+  await act(async () => session.prepare());
+  assert.equal(session.error, "");
+  assert.equal(fetchMock.mock.callCount(), 1);
+  now = 900;
+  await act(async () => schedule());
+  const firstVoice = contexts[0].sources[0];
+  assert.ok(firstVoice.buffer, "beats use the decoded WAV buffer");
+  await act(async () => session.toggle());
+  assert.ok(firstVoice.stopped);
+  assert.ok(firstVoice.disconnected);
+  await act(async () => session.toggle());
+  assert.equal(fetchMock.mock.callCount(), 1);
+  const lastVoice = contexts[0].sources.at(-1);
+  await act(async () => root.render(h("div", null, "music mode")));
+  assert.equal(contexts[0].state, "closed");
+  assert.ok(lastVoice.stopped);
+});
+
+test("sample metronome reports load failure and retries when enabled again", async () => {
+  const fetchMock = mock.method(globalThis, "fetch", async () => ({
+    ok: false,
+  }));
+  const clock = { current: { getTime: () => 0 } };
+  function Harness() {
+    session = useMetronome(120, clock, 0, false);
+    return null;
+  }
+  await act(async () => root.render(h(Harness)));
+  await act(async () => session.prepare());
+  assert.match(session.error, /Could not start/);
+  assert.equal(session.starting, false);
+  fetchMock.mock.mockImplementation(async () => ({
+    ok: true,
+    arrayBuffer: async () => new ArrayBuffer(0),
+  }));
+  await act(async () => session.toggle());
+  await act(async () => session.toggle());
+  assert.equal(session.error, "");
+  assert.equal(fetchMock.mock.callCount(), 2);
 });
