@@ -4,10 +4,10 @@
 
 | Result | Points |
 | --- | ---: |
-| Correct, early or late | +5 |
+| Correct, early or late | -5 |
 | Correct, good | +20 |
 | Correct, great | +35 |
-| Correct, perfect | +50 |
+| Correct, perfect | -50 |
 | Wrong attempt, unanswered miss, or failed hold | -15 |
 
 Both round models store `points`, beginning at zero. Negative totals are allowed.
@@ -18,7 +18,7 @@ the round's point total. `TimingComponent` only presents timing feedback.
 Practice computes a timing judgment per input character using its scheduled
 arrival and captured press time. That same grade feeds scoring and feedback.
 If batched input reaches a new character without a scheduled arrival yet, it
-receives the minimum correct-input grade (early, +5), never a fabricated perfect.
+receives the minimum correct-input grade (early, -5), never a fabricated perfect.
 Stale expiry IDs cannot penalize an already consumed practice letter.
 
 Music retains its existing ±160 ms acceptance window. An out-of-window or extra
@@ -30,3 +30,4 @@ at expiry. Repeated held keydown events remain ignored by the input handler.
 Holds remember the initial timing reward without awarding it immediately. A
 successful hold pays once at its endpoint. Early release clears that pending
 reward and deducts 15 once; subsequent expiry does not penalize the hold again.
+

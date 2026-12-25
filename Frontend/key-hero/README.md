@@ -88,3 +88,4 @@ export default defineConfig([
 ])
 
 ```
+Lives are shown only in practice. Correct early/late hits score -5; good, great, and perfect score 20, 35, and 50. Wrong letters and misses cost 15 points.
