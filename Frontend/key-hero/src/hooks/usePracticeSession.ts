@@ -14,13 +14,15 @@ import {
   type PracticeClock,
 } from "../game/practiceRound";
 import { judgeTiming, type TimingFeedback } from "../game/timing";
-import { rainPacing, resolvePacing } from "../game/rainPacing";
+import { rainPacing } from "../game/rainPacing";
+import { createPracticeTempo } from "../game/practiceTempo";
 import { useSessionStart } from "./useSessionStart";
 
 import {
   initializePracticeSchedule,
   replenishPracticeSchedule,
   expiredPracticeTargets,
+  type PracticeTimeline,
 } from "../game/practiceSchedule";
 import { usePracticeClock } from "./usePracticeClock";
 
@@ -38,20 +40,26 @@ export function usePracticeSession() {
   const roundRef = useRef(round);
   const practiceClock = useRef<PracticeClock | null>(null);
   const [animationRound, setAnimationRound] = useState(0);
-  const startFlow = useSessionStart(
-    rainPacing[difficulty.difficultyLevel].bpm,
-    inputRef,
+  const [tempo, setTempo] = useState(() =>
+    createPracticeTempo(rainPacing[difficulty.difficultyLevel].bpm),
   );
+  const startingBpm = tempo.bpmAtTime(0);
+  const [bpm, setBpm] = useState(startingBpm);
+  const bpmRef = useRef(startingBpm);
+  const startFlow = useSessionStart(startingBpm, inputRef);
   const { phaseRef, getCountInTime } = startFlow;
   const { getTime: getPracticeTime, reset: resetClock } = usePracticeClock(
     startFlow.phase === "playing",
   );
-  const pacing = useMemo(
-    () => resolvePacing(rainPacing[difficulty.difficultyLevel]),
-    [difficulty.difficultyLevel],
+  const scheduling = useMemo(
+    () => ({
+      tempo,
+      spawnEveryBeats: rainPacing[difficulty.difficultyLevel].spawnEveryBeats,
+    }),
+    [tempo, difficulty.difficultyLevel],
   );
   const [schedule, setSchedule] = useState(() =>
-    initializePracticeSchedule(round, pacing),
+    initializePracticeSchedule(round, scheduling),
   );
   const scheduleRef = useRef(schedule);
   const commitRound = useCallback(
@@ -60,14 +68,14 @@ export function usePracticeSession() {
         scheduleRef.current,
         next,
         getPracticeTime(),
-        pacing,
+        scheduling,
       );
       scheduleRef.current = nextSchedule;
       setSchedule(nextSchedule);
       roundRef.current = next;
       setRound(next);
     },
-    [getPracticeTime, pacing],
+    [getPracticeTime, scheduling],
   );
   useEffect(() => {
     practiceClock.current = {
@@ -79,15 +87,13 @@ export function usePracticeSession() {
         expiredPracticeTargets(scheduleRef.current, getPracticeTime()),
     };
   }, [getPracticeTime]);
-  const timeline = useMemo(
+  const timeline = useMemo<PracticeTimeline>(
     () => ({
-      beats: schedule.targets.map((target) => ({
-        id: target.id,
-        hitTime: target.hitTimeSeconds,
-      })),
+      targets: schedule.targets,
+      tempo,
       getTime: getPracticeTime,
     }),
-    [schedule, getPracticeTime],
+    [schedule, tempo, getPracticeTime],
   );
   const getMetronomeTime = useCallback(
     () =>
@@ -116,14 +122,20 @@ export function usePracticeSession() {
     if (startFlow.phase !== "playing") return;
     let frame = 0;
     const tick = () => {
+      const timeSeconds = getPracticeTime();
+      const nextBpm = tempo.bpmAtTime(timeSeconds);
+      if (nextBpm !== bpmRef.current) {
+        bpmRef.current = nextBpm;
+        setBpm(nextBpm);
+      }
       onPracticeExpired(
-        expiredPracticeTargets(scheduleRef.current, getPracticeTime()),
+        expiredPracticeTargets(scheduleRef.current, timeSeconds),
       );
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [startFlow.phase, onPracticeExpired, getPracticeTime]);
+  }, [startFlow.phase, onPracticeExpired, getPracticeTime, tempo]);
   const composingRef = useRef(false);
 
   useEffect(() => {
@@ -205,10 +217,16 @@ export function usePracticeSession() {
     );
     roundRef.current = next;
     resetClock();
-    const freshSchedule = initializePracticeSchedule(
-      next,
-      resolvePacing(rainPacing[selection.difficultyLevel]),
+    const nextTempo = createPracticeTempo(
+      rainPacing[selection.difficultyLevel].bpm,
     );
+    setTempo(nextTempo);
+    bpmRef.current = nextTempo.bpmAtTime(0);
+    setBpm(bpmRef.current);
+    const freshSchedule = initializePracticeSchedule(next, {
+      tempo: nextTempo,
+      spawnEveryBeats: rainPacing[selection.difficultyLevel].spawnEveryBeats,
+    });
     scheduleRef.current = freshSchedule;
     setSchedule(freshSchedule);
     setRound(next);
@@ -261,6 +279,8 @@ export function usePracticeSession() {
   };
   return {
     difficulty,
+    bpm,
+    tempo,
     round,
     timingFeedback,
     lettersRef,

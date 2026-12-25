@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { PracticeClock } from "../game/practiceRound";
+import type { BeatTiming } from "../game/practiceTempo";
 import { createKick, scheduleBeatWindow } from "../audio/metronome";
 import kickUrl from "../assets/metronome-kick.wav";
 
 export function useMetronome(
-  bpm: number,
+  timing: BeatTiming,
   practiceClockRef: RefObject<PracticeClock | null>,
   resetKey: number,
   active = true,
@@ -109,7 +110,7 @@ export function useMetronome(
       const clock = practiceClockRef.current;
       if (!getTime && !clock) return;
       const time = getTime ? getTime() : clock!.getTime();
-      const window = scheduleBeatWindow(time, bpm, cursor);
+      const window = scheduleBeatWindow(time, timing, cursor);
       cursor = window.nextBeat;
       for (const beat of window.beats) {
         const voice = createKick(
@@ -152,7 +153,15 @@ export function useMetronome(
       document.removeEventListener("visibilitychange", visibilityChanged);
       cancelVoices();
     };
-  }, [enabled, audioReady, bpm, resetKey, practiceClockRef, active, getTime]);
+  }, [
+    enabled,
+    audioReady,
+    timing,
+    resetKey,
+    practiceClockRef,
+    active,
+    getTime,
+  ]);
 
   useEffect(
     () => () => {

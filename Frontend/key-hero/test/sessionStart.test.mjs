@@ -5,6 +5,7 @@ import { loadRuleModule } from "../scripts/load-typescript.mjs";
 const { sampleCountIn } = await loadRuleModule("sessionStart");
 const { rainPacing } = await loadRuleModule("rainPacing");
 const { scheduleBeatWindow } = await loadRuleModule("metronome");
+const { createPracticeTempo } = await loadRuleModule("practiceTempo");
 
 test("every difficulty counts four beats at its own BPM and reaches zero at Go", () => {
   for (const { bpm } of Object.values(rainPacing)) {
@@ -29,7 +30,7 @@ test("the metronome counts in four kicks, accents the fourth, and continues thro
   const beats = [];
   for (let now = 0; now < 2200; now += 25) {
     const time = sampleCountIn(now, 80, 120).time;
-    const result = scheduleBeatWindow(time, 120, cursor);
+    const result = scheduleBeatWindow(time, createPracticeTempo(120), cursor);
     cursor = result.nextBeat;
     beats.push(...result.beats);
   }

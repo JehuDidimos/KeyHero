@@ -17,6 +17,19 @@ Use `npm run format` to format and `npm run format:check` to verify formatting.
 
 Tests live in `test/`. Rule tests use Node's built-in runner and `scripts/load-typescript.mjs` to load the actual TypeScript modules. Mounted interaction tests use a simulated browser with the same test runner.
 
+Practice timing has explicit owners:
+
+| Module                           | Responsibility                                                       |
+| -------------------------------- | -------------------------------------------------------------------- |
+| `game/practiceTempo.ts`          | Progression policy and continuous beat/time conversion               |
+| `game/practiceSchedule.ts`       | Immutable target IDs, spawn/arrival beats, and expiry identification |
+| `game/practiceMotion.ts`         | Pure visual sampling from scheduled targets                          |
+| `hooks/usePracticeClock.ts`      | Active elapsed practice time                                         |
+| `hooks/usePracticeSession.ts`    | Round coordination, current BPM, and resets                          |
+| `hooks/useMetronome.ts`          | Sample loading, audio resources, and scheduled beat playback         |
+| `hooks/useLetterRain.ts`         | Layout measurements and applying sampled visual positions            |
+| `components/PracticeSession.tsx` | UI composition and BPM display                                       |
+
 ## Session behavior
 
 Both modes begin at Ready. Practice counts four beats at the difficulty's BPM,
@@ -24,6 +37,17 @@ then begins its clock at Go and focuses the input. An enabled metronome accents
 the fourth count-in beat. Music uses the song's existing preroll.
 Restart, difficulty changes, and mode switches return to Ready. Hiding the tab
 or switching windows during the practice countdown cancels it.
+
+Practice starts at 90/100/110/120 BPM for easy/medium/hard/extreme. From Go,
+tempo increases by 2 BPM every 10 seconds of active play, up to 180 BPM.
+Countdown and hidden-tab time do not count. Restart and difficulty changes reset
+progression. Points and accuracy do not influence tempo.
+
+Edit starting tempos in `game/rainPacing.ts` and progression settings in
+`game/practiceTempo.ts`. One per-round tempo timeline determines target deadlines,
+animation progress, and metronome beats. Future tempo changes are accounted for
+when a target is scheduled; resizing or displaying a new BPM never retimes it.
+Music keeps its authored chart timing and playback speed.
 
 Lives are displayed only in practice. Correct early/late hits score -5;
 good, great, and perfect hits score 20, 35, and 50. Wrong letters and misses

@@ -88,15 +88,15 @@ test("harder difficulties have shorter travel times and practice spawn intervals
 
 test("default beat configuration uses whole beats for metronome-aligned practice pacing", () => {
   const expected = {
-    easy: [3, 1.5],
+    easy: [8 / 3, 4 / 3],
     medium: [2.4, 1.2],
-    hard: [2, 1],
-    extreme: [1.6, 0.8],
+    hard: [24 / 11, 12 / 11],
+    extreme: [2, 1],
   };
   for (const [level, values] of Object.entries(expected)) {
     const actual = resolvePacing(rainPacing[level]);
-    assert.equal(actual.travelDuration, values[0]);
-    assert.equal(actual.spawnInterval, values[1]);
+    assert.ok(Math.abs(actual.travelDuration - values[0]) < 1e-12);
+    assert.ok(Math.abs(actual.spawnInterval - values[1]) < 1e-12);
     assert.equal(actual.landingGlowDuration, 0.2);
   }
 });

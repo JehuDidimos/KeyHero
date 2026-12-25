@@ -8,6 +8,9 @@ modes still unmounts the previous session.
 refs, responsive queue sizing, deadline callbacks, input/composition handling,
 timing feedback, and restart/difficulty resets. Pure rules remain in
 `game/practiceRound.ts`, `game/practiceSchedule.ts`, and `game/timing.ts`.
+`game/practiceTempo.ts` owns progression and beat/time conversions, while
+`game/practiceMotion.ts` samples visual travel. The controller supplies one
+per-round tempo timeline to scheduling, animation, and metronome playback.
 `usePracticeClock` owns visible practice time; animation only samples deadlines.
 Music round state, expiry, pressed keys, hold recovery, feedback, and named actions
 live in `useMusicSession`. `useSongPlayback` owns transport; `MusicPractice`

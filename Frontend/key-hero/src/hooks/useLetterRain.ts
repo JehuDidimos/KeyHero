@@ -2,23 +2,30 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { sampleFall, type RainPacing } from "../game/rainPacing";
 import type { LetterTimeline } from "../charts/types";
 import { samplePracticeExit } from "../game/practiceRound";
+import { samplePracticeFall } from "../game/practiceMotion";
+import type {
+  PracticeTarget,
+  PracticeTimeline,
+} from "../game/practiceSchedule";
 
 interface AnimatedLetter {
   id: number;
   element: HTMLElement;
   hitTime: number;
   endTime?: number;
+  practiceTarget?: PracticeTarget;
 }
 
 export function useLetterRain(
   firstLetterId: number,
   count: number,
   pacing: RainPacing,
-  timeline: LetterTimeline,
+  timeline: LetterTimeline | PracticeTimeline,
   targetRowRef: RefObject<HTMLDivElement | null>,
-  practice = false,
   running = true,
 ) {
+  const practiceTimeline = "targets" in timeline ? timeline : null;
+  const musicTimeline = "beats" in timeline ? timeline : null;
   const containerRef = useRef<HTMLDivElement>(null);
   const letters = useRef(new Map<number, AnimatedLetter>());
 
@@ -26,18 +33,28 @@ export function useLetterRain(
     const container = containerRef.current;
     if (!container) return;
     const children = Array.from(container.children) as HTMLElement[];
-    const beats = new Map(timeline?.beats.map((beat) => [beat.id, beat]));
+    const beats = new Map(musicTimeline?.beats.map((beat) => [beat.id, beat]));
+    const targets = new Map(
+      practiceTimeline?.targets.map((target) => [target.id, target]),
+    );
     const next = new Map<number, AnimatedLetter>();
     for (const element of children) {
       const id = Number(element.dataset.letterId);
-      const hitTime = beats.get(id)?.hitTime;
+      const practiceTarget = targets.get(id);
+      const hitTime = practiceTarget?.hitTimeSeconds ?? beats.get(id)?.hitTime;
       element.style.visibility = "hidden";
       // A letter without a scheduled beat stays hidden in beatmap mode.
       if (hitTime !== undefined && Number.isFinite(hitTime))
-        next.set(id, { id, element, hitTime, endTime: beats.get(id)?.endTime });
+        next.set(id, {
+          id,
+          element,
+          hitTime,
+          endTime: beats.get(id)?.endTime,
+          practiceTarget,
+        });
     }
     letters.current = next;
-  }, [firstLetterId, count, pacing, timeline]);
+  }, [firstLetterId, count, pacing, musicTimeline, practiceTimeline]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -62,7 +79,7 @@ export function useLetterRain(
             area.clientHeight -
             containerRect.top
           : container.clientHeight;
-      if (practice)
+      if (practiceTimeline)
         container.style.setProperty(
           "--practice-bottom-clip",
           `${container.clientHeight - bottom}px`,
@@ -94,16 +111,24 @@ export function useLetterRain(
     function tick() {
       const songTime = timeline.getTime();
       for (const { letter, start, end, bottom } of geometry) {
-        const state = sampleFall(
-          songTime,
-          letter.hitTime,
-          pacing,
-          letter.endTime,
-          end - start,
-          timeline?.isHolding?.(letter.id),
-        );
+        const state =
+          letter.practiceTarget && practiceTimeline
+            ? samplePracticeFall(
+                songTime,
+                letter.practiceTarget,
+                practiceTimeline.tempo,
+                pacing.landingGlowDuration,
+              )
+            : sampleFall(
+                songTime,
+                letter.hitTime,
+                pacing,
+                letter.endTime,
+                end - start,
+                musicTimeline?.isHolding?.(letter.id),
+              );
         const exit =
-          practice && songTime >= letter.hitTime
+          practiceTimeline && songTime >= letter.hitTime
             ? samplePracticeExit(songTime, letter.hitTime, end, bottom)
             : null;
         letter.element.style.visibility =
@@ -135,7 +160,16 @@ export function useLetterRain(
       observer.disconnect();
       document.removeEventListener("visibilitychange", updateVisibility);
     };
-  }, [firstLetterId, count, pacing, timeline, targetRowRef, practice, running]);
+  }, [
+    firstLetterId,
+    count,
+    pacing,
+    timeline,
+    targetRowRef,
+    practiceTimeline,
+    musicTimeline,
+    running,
+  ]);
 
   return containerRef;
 }

@@ -1,21 +1,20 @@
+import type { BeatTiming } from "../game/practiceTempo";
+
 export function scheduleBeatWindow(
-  time: number,
-  bpm: number,
+  timeSeconds: number,
+  timing: BeatTiming,
   cursor: number | null,
 ) {
-  if (!Number.isFinite(bpm) || bpm <= 0)
-    throw new Error("BPM must be positive and finite");
-  const period = 60 / bpm;
   // Skip elapsed beats; never play a catch-up burst after a delayed timer.
   let nextBeat = Math.max(
     cursor ?? -Infinity,
-    Math.ceil((time + 0.015) / period),
+    Math.ceil(timing.beatAtTime(timeSeconds + 0.015) - 1e-9),
   );
   const beats: { index: number; time: number; accent: boolean }[] = [];
-  while (nextBeat * period <= time + 0.12) {
+  while (timing.timeAtBeat(nextBeat) <= timeSeconds + 0.12) {
     beats.push({
       index: nextBeat,
-      time: nextBeat * period,
+      time: timing.timeAtBeat(nextBeat),
       accent: ((nextBeat % 4) + 4) % 4 === 3,
     });
     nextBeat++;

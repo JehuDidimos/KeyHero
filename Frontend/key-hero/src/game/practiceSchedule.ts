@@ -1,26 +1,40 @@
-import { nextPracticeSpawn, type RainPacing } from "./rainPacing";
+import { travelBeats } from "./rainPacing";
 import { practiceGracePeriod, type PracticeRound } from "./practiceRound";
+import type { BeatTiming } from "./practiceTempo";
 
 export interface PracticeTarget {
-  id: number;
-  letter: string;
-  hitTimeSeconds: number;
+  readonly id: number;
+  readonly letter: string;
+  readonly spawnBeat: number;
+  readonly hitBeat: number;
+  readonly hitTimeSeconds: number;
 }
 
 export interface PracticeSchedule {
-  targets: readonly PracticeTarget[];
-  nextSpawnSeconds: number;
+  readonly targets: readonly PracticeTarget[];
+  readonly nextSpawnBeat: number;
+}
+
+export interface PracticeScheduling {
+  readonly tempo: BeatTiming;
+  readonly spawnEveryBeats: number;
+}
+
+export interface PracticeTimeline {
+  readonly targets: readonly PracticeTarget[];
+  readonly tempo: BeatTiming;
+  readonly getTime: () => number;
 }
 
 export function initializePracticeSchedule(
   round: PracticeRound,
-  pacing: RainPacing,
+  scheduling: PracticeScheduling,
 ): PracticeSchedule {
   return replenishPracticeSchedule(
-    { targets: [], nextSpawnSeconds: 0 },
+    { targets: [], nextSpawnBeat: 0 },
     round,
     0,
-    pacing,
+    scheduling,
   );
 }
 
@@ -28,26 +42,36 @@ export function initializePracticeSchedule(
 export function replenishPracticeSchedule(
   schedule: PracticeSchedule,
   round: PracticeRound,
-  time: number,
-  pacing: RainPacing,
+  timeSeconds: number,
+  { tempo, spawnEveryBeats }: PracticeScheduling,
 ): PracticeSchedule {
+  if (!Number.isFinite(spawnEveryBeats) || spawnEveryBeats <= 0) {
+    throw new Error("Spawn spacing must be positive and finite");
+  }
   const previous = new Map(
     schedule.targets.map((target) => [target.id, target]),
   );
-  let nextSpawnSeconds = schedule.nextSpawnSeconds;
+  let nextSpawnBeat = schedule.nextSpawnBeat;
+  const currentBeat = tempo.beatAtTime(timeSeconds);
   const targets = round.letters.map((letter, index) => {
     const id = round.firstLetterId + index;
     const existing = previous.get(id);
     if (existing) return existing;
-    const spawn = nextPracticeSpawn(
-      time,
-      nextSpawnSeconds,
-      pacing.spawnInterval,
-    );
-    nextSpawnSeconds = spawn + pacing.spawnInterval;
-    return { id, letter, hitTimeSeconds: spawn + pacing.travelDuration };
+    const earliestSpawnBeat = Math.max(0, currentBeat, nextSpawnBeat);
+    // Round up to the spawn grid, tolerating conversion noise at exact beats.
+    const spawnBeat =
+      Math.ceil(earliestSpawnBeat / spawnEveryBeats - 1e-9) * spawnEveryBeats;
+    const hitBeat = spawnBeat + travelBeats;
+    nextSpawnBeat = spawnBeat + spawnEveryBeats;
+    return {
+      id,
+      letter,
+      spawnBeat,
+      hitBeat,
+      hitTimeSeconds: tempo.timeAtBeat(hitBeat),
+    };
   });
-  return { targets, nextSpawnSeconds };
+  return { targets, nextSpawnBeat };
 }
 
 export function expiredPracticeTargets(

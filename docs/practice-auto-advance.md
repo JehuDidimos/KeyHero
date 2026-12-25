@@ -7,6 +7,9 @@ controls this allowance. Misses have a separate counter and count toward accurac
 
 `usePracticeSession` owns target IDs, letters, deadlines, and expiry. The pure
 `game/practiceSchedule.ts` module initializes and replenishes that schedule.
+Targets retain their spawn and arrival beats and a fixed arrival time from
+`practiceTempo.ts`, including future tempo increases. Expiry remains arrival
+plus 0.4 seconds at every BPM.
 `usePracticeClock` supplies visible practice time independently of animation.
 Input checks that same schedule before judging a key, and both
 paths resolve against the latest round by stable letter ID. Stale expiry events

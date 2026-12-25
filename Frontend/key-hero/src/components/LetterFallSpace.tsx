@@ -2,6 +2,7 @@ import type { DifficultyLevels } from "../game/difficulty";
 import FallingLetter from "./FallingLetter";
 import { rainPacing, resolvePacing } from "../game/rainPacing";
 import type { LetterTimeline } from "../charts/types";
+import type { PracticeTimeline } from "../game/practiceSchedule";
 import { useLetterRain } from "../hooks/useLetterRain";
 import "./styles/LetterFallSpace.css";
 import { useMemo, type RefObject } from "react";
@@ -12,9 +13,8 @@ interface LetterFallSpaceProps {
   difficulty: DifficultyLevels;
   bpm?: number;
   running?: boolean;
-  timeline: LetterTimeline;
+  timeline: LetterTimeline | PracticeTimeline;
   targetRowRef: RefObject<HTMLDivElement | null>;
-  practice?: boolean;
   slotOffset?: number;
 }
 
@@ -26,9 +26,9 @@ export default function LetterFallSpace({
   timeline,
   slotOffset = 0,
   targetRowRef,
-  practice,
   running = true,
 }: LetterFallSpaceProps) {
+  const practice = "targets" in timeline;
   const pacing = useMemo(
     () => resolvePacing(rainPacing[difficulty], bpm),
     [difficulty, bpm],
@@ -39,7 +39,6 @@ export default function LetterFallSpace({
     pacing,
     timeline,
     targetRowRef,
-    practice,
     running,
   );
 

@@ -9,6 +9,12 @@ look-ahead timer schedules Web Audio buffer sources up to 120 ms ahead; the audi
 clock, rather than timer callbacks, determines when sound starts. Enabling midway
 through a round joins the next beat without resetting letters or scores.
 
+The controller supplies a stable `BeatTiming` interface with `beatAtTime` and
+`timeAtBeat`. Practice adds 2 BPM every 10 seconds of active time up to 180 BPM;
+the shared timeline incorporates each increase without restarting beat phase.
+Changing the displayed BPM does not recreate the audio scheduler, cancel voices,
+or reload the kick. The count-in uses negative positions at the starting BPM.
+
 Each sound plays the supplied one-second stereo WAV in
 `src/assets/metronome-kick.wav`. The bundled sample is loaded and decoded once per
 audio context, then reused for each beat. Beats 4, 8, 12, etc. are accented with

@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "test": "node --test test/rainPacing.test.mjs test/musicRound.test.mjs test/practiceRound.test.mjs test/timing.test.mjs test/sharedComponents.test.mjs test/scoring.test.mjs test/metronome.test.mjs test/sessionStart.test.mjs test/practiceSchedule.test.mjs test/sessions.test.mjs",
+    "test": "node --test test/rainPacing.test.mjs test/musicRound.test.mjs test/practiceRound.test.mjs test/timing.test.mjs test/sharedComponents.test.mjs test/scoring.test.mjs test/metronome.test.mjs test/sessionStart.test.mjs test/practiceSchedule.test.mjs test/practiceTempo.test.mjs test/sessions.test.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",

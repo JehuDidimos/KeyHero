@@ -6,7 +6,6 @@ import SessionStats from "./SessionStats";
 import TimingComponent from "./TimingComponent";
 import TypingInput from "./TypingInput";
 import { usePracticeSession } from "../hooks/usePracticeSession";
-import { rainPacing } from "../game/rainPacing";
 import MetronomeControls from "./MetronomeControls";
 import { useMetronome } from "../hooks/useMetronome";
 import SessionStartOverlay from "./SessionStartOverlay";
@@ -14,6 +13,8 @@ import SessionStartOverlay from "./SessionStartOverlay";
 export default function PracticeSession() {
   const {
     difficulty,
+    bpm,
+    tempo,
     round,
     timingFeedback,
     lettersRef,
@@ -27,9 +28,8 @@ export default function PracticeSession() {
     startFlow,
     getMetronomeTime,
   } = usePracticeSession();
-  const bpm = rainPacing[difficulty.difficultyLevel].bpm;
   const metronome = useMetronome(
-    bpm,
+    tempo,
     practiceClock,
     animationRound,
     startFlow.phase !== "ready",
@@ -72,10 +72,8 @@ export default function PracticeSession() {
           letterArray={round.letters}
           firstLetterId={round.firstLetterId}
           difficulty={difficulty.difficultyLevel}
-          bpm={bpm}
           running={startFlow.phase === "playing"}
           timeline={timeline}
-          practice
           targetRowRef={lettersRef}
         />
         <LetterQueue

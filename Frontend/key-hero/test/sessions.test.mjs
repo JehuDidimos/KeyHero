@@ -14,6 +14,12 @@ const { default: LetterFallSpace } = await loadMountedModule(
 );
 const { rainPacing } = await loadMountedModule("game/rainPacing.ts");
 const { useMetronome } = await loadMountedModule("hooks/useMetronome.ts");
+const { createPracticeTempo } = await loadMountedModule(
+  "game/practiceTempo.ts",
+);
+const { initializePracticeSchedule } = await loadMountedModule(
+  "game/practiceSchedule.ts",
+);
 
 let browser, root, host, now, frames, nextFrame, contexts, observers, originals;
 let session;
@@ -317,10 +323,19 @@ test("explicit controls ref preserves button focus while leaving the field pause
 
 async function mountPractice() {
   function Harness() {
-    session = usePracticeSession();
+    const practice = usePracticeSession();
+    const metronome = useMetronome(
+      practice.tempo,
+      practice.practiceClock,
+      practice.animationRound,
+      practice.startFlow.phase !== "ready",
+      practice.getMetronomeTime,
+    );
+    session = { ...practice, metronome };
     return h(
       "div",
       null,
+      h("output", { "data-bpm": true }, session.bpm),
       h("input", { ref: session.inputRef, ...session.inputHandlers }),
       h(
         "div",
@@ -362,7 +377,7 @@ test("mounted countdown blocks input, reaches Go, and starts a fresh practice cl
 
 test("mounted practice expiry and resize share a schedule without retiming existing IDs", async () => {
   await mountPractice();
-  const original = session.timeline.beats[0];
+  const original = session.timeline.targets[0];
   const queue = session.lettersRef.current;
   Object.defineProperty(queue, "clientWidth", {
     configurable: true,
@@ -373,20 +388,22 @@ test("mounted practice expiry and resize share a schedule without retiming exist
     for (const observer of observers) observer.callback();
   });
   assert.equal(session.round.letters.length, 5);
-  assert.deepEqual(session.timeline.beats[0], original);
+  assert.equal(session.timeline.targets[0], original);
   await act(async () => session.startFlow.start());
   await step(
     80 + ((4 * 60) / rainPacing[session.difficulty.difficultyLevel].bpm) * 1000,
   );
-  await step((original.hitTime + 0.4) * 1000);
+  await step((original.hitTimeSeconds + 0.4) * 1000);
   assert.equal(session.round.missed, 1);
   const next = session.round;
   await step(0);
   assert.equal(session.round, next);
-  assert.equal(
-    session.timeline.beats[0].hitTime,
-    original.hitTime +
-      (2 * 60) / rainPacing[session.difficulty.difficultyLevel].bpm,
+  assert.ok(
+    Math.abs(
+      session.timeline.targets[0].hitTimeSeconds -
+        original.hitTimeSeconds -
+        (2 * 60) / rainPacing[session.difficulty.difficultyLevel].bpm,
+    ) < 1e-9,
   );
 });
 
@@ -405,7 +422,6 @@ test("mounted renderer changes layout and samples positions without changing dea
         timeline,
         targetRowRef,
         bpm,
-        practice: true,
       }),
       h("div", { ref: targetRowRef }, h("span", null, "a")),
     );
@@ -451,8 +467,9 @@ test("sample metronome loads once, schedules buffer voices, and cancels them on 
     arrayBuffer: async () => new ArrayBuffer(0),
   }));
   const clock = { current: { getTime: () => now / 1000 } };
+  const timing = createPracticeTempo(120);
   function Harness() {
-    session = useMetronome(120, clock, 0);
+    session = useMetronome(timing, clock, 0);
     return null;
   }
   await act(async () => root.render(h(Harness)));
@@ -479,8 +496,9 @@ test("sample metronome reports load failure and retries when enabled again", asy
     ok: false,
   }));
   const clock = { current: { getTime: () => 0 } };
+  const timing = createPracticeTempo(120);
   function Harness() {
-    session = useMetronome(120, clock, 0, false);
+    session = useMetronome(timing, clock, 0, false);
     return null;
   }
   await act(async () => root.render(h(Harness)));
@@ -495,4 +513,214 @@ test("sample metronome reports load failure and retries when enabled again", asy
   await act(async () => session.toggle());
   assert.equal(session.error, "");
   assert.equal(fetchMock.mock.callCount(), 2);
+});
+
+async function beginPractice() {
+  const startingBpm = session.bpm;
+  await act(async () => session.startFlow.start());
+  await step(80 + (4 * 60000) / startingBpm);
+  assert.equal(session.startFlow.phase, "playing");
+  assert.equal(session.practiceClock.current.getTime(), 0);
+}
+
+async function setHidden(hidden) {
+  await act(async () => {
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      value: hidden,
+    });
+    document.dispatchEvent(new browser.Event("visibilitychange"));
+  });
+}
+
+test("practice increases displayed BPM at active-time boundaries while preserving scheduled targets", async () => {
+  await mountPractice();
+  const baseBpm = session.bpm;
+  const tempo = session.tempo;
+  const queue = session.lettersRef.current;
+  Object.defineProperty(queue, "clientWidth", {
+    configurable: true,
+    value: 480,
+  });
+  queue.firstElementChild.getBoundingClientRect = () => ({ width: 40 });
+  await act(async () => {
+    for (const observer of observers) observer.callback();
+  });
+  const crossing = session.timeline.targets[7];
+  await beginPractice();
+  assert.equal(
+    session.bpm,
+    baseBpm,
+    "countdown does not contribute to progression",
+  );
+  await step(9999);
+  assert.equal(session.bpm, baseBpm);
+  await step(1);
+  assert.equal(session.bpm, baseBpm + 2);
+  assert.equal(
+    host.querySelector("[data-bpm]").textContent,
+    String(baseBpm + 2),
+  );
+  assert.equal(
+    session.tempo,
+    tempo,
+    "display changes reuse the per-round timeline",
+  );
+  assert.equal(
+    session.timeline.targets.find((target) => target.id === crossing.id),
+    crossing,
+  );
+  const currentTime = session.practiceClock.current.getTime();
+  assert.equal(session.getMetronomeTime(), currentTime);
+  assert.equal(session.timeline.getTime(), currentTime);
+});
+
+test("hidden time freezes practice progression and restart and difficulty changes reset tempo", async () => {
+  await mountPractice();
+  const baseBpm = session.bpm;
+  await beginPractice();
+  await step(9000);
+  await setHidden(true);
+  await step(60000);
+  assert.equal(session.practiceClock.current.getTime(), 9);
+  assert.equal(session.bpm, baseBpm);
+  await setHidden(false);
+  await step(1000);
+  assert.equal(session.bpm, baseBpm + 2);
+  const oldTempo = session.tempo;
+  const lastTargetId = session.timeline.targets.at(-1).id;
+  await act(async () => session.restart());
+  assert.equal(session.bpm, baseBpm);
+  assert.equal(session.practiceClock.current.getTime(), 0);
+  assert.notEqual(session.tempo, oldTempo);
+  assert.ok(session.timeline.targets[0].id > lastTargetId);
+  await beginPractice();
+  await step(20000);
+  assert.equal(session.bpm, baseBpm + 4);
+  await act(async () =>
+    session.handleDifficultyChange({
+      difficultyLevel: "hard",
+      alphabetPool: "a",
+    }),
+  );
+  assert.equal(session.startFlow.phase, "ready");
+  assert.equal(session.bpm, rainPacing.hard.bpm);
+  assert.equal(session.practiceClock.current.getTime(), 0);
+  assert.equal(
+    session.timeline.targets[0].hitTimeSeconds,
+    240 / rainPacing.hard.bpm,
+  );
+});
+
+test("a cancelled count-in leaves progression at the starting BPM", async () => {
+  await mountPractice();
+  const baseBpm = session.bpm;
+  await act(async () => session.startFlow.start());
+  await step(1000);
+  await setHidden(true);
+  await step(60000);
+  assert.equal(session.startFlow.phase, "ready");
+  assert.equal(session.bpm, baseBpm);
+  await setHidden(false);
+  await beginPractice();
+  await step(9999);
+  assert.equal(session.bpm, baseBpm);
+  await step(1);
+  assert.equal(session.bpm, baseBpm + 2);
+});
+
+test("practice remains at 180 BPM through delayed frames and continued play", async () => {
+  await mountPractice();
+  const capTimeSeconds = Math.ceil((180 - session.bpm) / 2) * 10;
+  await beginPractice();
+  await step(capTimeSeconds * 1000);
+  assert.equal(session.bpm, 180);
+  await step(60000);
+  assert.equal(session.bpm, 180);
+  assert.equal(host.querySelector("[data-bpm]").textContent, "180");
+});
+
+test("tempo increases preserve the metronome timer, decoded sample, and scheduled voices", async () => {
+  const schedules = [];
+  mock.method(window, "setInterval", (callback) => {
+    schedules.push(callback);
+    return schedules.length;
+  });
+  mock.method(window, "clearInterval", () => {});
+  const fetchMock = mock.method(globalThis, "fetch", async () => ({
+    ok: true,
+    arrayBuffer: async () => new ArrayBuffer(0),
+  }));
+  await mountPractice();
+  await act(async () => session.metronome.prepare());
+  await beginPractice();
+  const context = contexts[0];
+  await step(9999);
+  await act(async () => schedules.at(-1)());
+  const beforeBoundaryVoices = [...context.sources];
+  const timerCount = schedules.length;
+  await step(1);
+  assert.equal(session.bpm, 102);
+  assert.equal(
+    schedules.length,
+    timerCount,
+    "BPM display updates do not recreate the scheduler",
+  );
+  assert.equal(fetchMock.mock.callCount(), 1);
+  for (const voice of beforeBoundaryVoices) assert.equal(voice.stopped, false);
+});
+
+test("practice rendering and resize sample beat progress without retiming targets", async () => {
+  const tempo = createPracticeTempo(100);
+  const schedule = initializePracticeSchedule(
+    { letters: Array(12).fill("a"), firstLetterId: 0 },
+    { tempo, spawnEveryBeats: 2 },
+  );
+  const target = schedule.targets[7];
+  const deadline = target.hitTimeSeconds;
+  let timeSeconds = 9.999;
+  const timeline = { targets: [target], tempo, getTime: () => timeSeconds };
+  const targetRowRef = { current: null };
+  function Harness() {
+    return h(
+      "div",
+      null,
+      h(LetterFallSpace, {
+        letterArray: [target.letter],
+        firstLetterId: target.id,
+        difficulty: "medium",
+        timeline,
+        targetRowRef,
+      }),
+      h("div", { ref: targetRowRef }, h("span", null, "a")),
+    );
+  }
+  await act(async () => root.render(h(Harness)));
+  const glyph = host.querySelector("[data-letter-id]");
+  Object.defineProperty(glyph, "offsetHeight", {
+    configurable: true,
+    value: 20,
+  });
+  let rowTop = 200;
+  targetRowRef.current.firstElementChild.getBoundingClientRect = () => ({
+    top: rowTop,
+    height: 40,
+  });
+  await act(async () => {
+    for (const observer of observers) observer.callback();
+  });
+  await step(0);
+  const before = glyph.style.transform;
+  rowTop = 400;
+  timeSeconds = 10.001;
+  await act(async () => {
+    for (const observer of observers) observer.callback();
+  });
+  await step(0);
+  assert.notEqual(glyph.style.transform, before);
+  assert.equal(target.hitTimeSeconds, deadline);
+  timeSeconds = deadline;
+  await step(0);
+  assert.equal(glyph.style.transform, "translateY(410px)");
+  assert.equal(target.hitTimeSeconds, deadline);
 });

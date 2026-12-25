@@ -15,10 +15,10 @@ export const travelBeats = 4;
 
 // Whole beats align practice arrivals with metronome kicks at every difficulty.
 export const rainPacing: Record<DifficultyLevels, BeatPacing> = {
-  easy: { bpm: 80, spawnEveryBeats: 2 },
+  easy: { bpm: 90, spawnEveryBeats: 2 },
   medium: { bpm: 100, spawnEveryBeats: 2 },
-  hard: { bpm: 120, spawnEveryBeats: 2 },
-  extreme: { bpm: 150, spawnEveryBeats: 2 },
+  hard: { bpm: 110, spawnEveryBeats: 2 },
+  extreme: { bpm: 120, spawnEveryBeats: 2 },
 };
 
 export function nextPracticeSpawn(
