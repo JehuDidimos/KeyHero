@@ -15,7 +15,7 @@ Use `npm run format` to format and `npm run format:check` to verify formatting.
 - `src/charts`: beatmaps and chart data.
 - `src/styles`: global defaults and accessibility utilities.
 
-Rule tests use Node's built-in runner and `scripts/load-typescript.mjs` to load the actual TypeScript modules. Mounted interaction tests use a simulated browser with the same test runner.
+Tests live in `test/`. Rule tests use Node's built-in runner and `scripts/load-typescript.mjs` to load the actual TypeScript modules. Mounted interaction tests use a simulated browser with the same test runner.
 
 ## Session behavior
 

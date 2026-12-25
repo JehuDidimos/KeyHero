@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadRuleModule as loadModule } from "./scripts/load-typescript.mjs";
+import { loadRuleModule as loadModule } from "../scripts/load-typescript.mjs";
 
 const { judgeTiming } = await loadModule("timing");
 const { createPracticeRound, resolvePractice } =

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadRuleModule } from "./scripts/load-typescript.mjs";
+import { loadRuleModule } from "../scripts/load-typescript.mjs";
 
 const { sampleCountIn } = await loadRuleModule("sessionStart");
 const { rainPacing } = await loadRuleModule("rainPacing");

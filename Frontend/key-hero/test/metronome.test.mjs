@@ -6,18 +6,18 @@ import { pathToFileURL } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
-import { loadRuleModule } from "./scripts/load-typescript.mjs";
+import { loadRuleModule } from "../scripts/load-typescript.mjs";
 
 const { scheduleBeatWindow, createKick } = await loadRuleModule("metronome");
 
 test("Start initializes a default-enabled metronome without an off/on toggle", async () => {
   const require = createRequire(import.meta.url);
   const source = await readFile(
-    new URL("./src/hooks/useMetronome.ts", import.meta.url),
+    new URL("../src/hooks/useMetronome.ts", import.meta.url),
     "utf8",
   );
   const rules = await readFile(
-    new URL("./src/audio/metronome.ts", import.meta.url),
+    new URL("../src/audio/metronome.ts", import.meta.url),
     "utf8",
   );
   const transpile = (text) =>

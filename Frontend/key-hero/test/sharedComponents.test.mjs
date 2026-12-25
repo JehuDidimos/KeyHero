@@ -10,7 +10,7 @@ import ts from "typescript";
 const require = createRequire(import.meta.url);
 async function loadComponent(name) {
   const source = await readFile(
-    new URL(`./src/components/${name}.tsx`, import.meta.url),
+    new URL(`../src/components/${name}.tsx`, import.meta.url),
     "utf8",
   );
   const { outputText } = ts.transpileModule(source, {

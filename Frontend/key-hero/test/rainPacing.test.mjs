@@ -4,7 +4,7 @@ import test from "node:test";
 import ts from "typescript";
 
 const source = await readFile(
-  new URL("./src/game/rainPacing.ts", import.meta.url),
+  new URL("../src/game/rainPacing.ts", import.meta.url),
   "utf8",
 );
 const { outputText } = ts.transpileModule(source, {
@@ -62,7 +62,7 @@ test("backward seeking restores a hold tail and paused sampling does not consume
 
 test("all BLUE slots are taps with zero tails, including at arrival", async () => {
   const map = JSON.parse(
-    await readFile(new URL("./src/charts/blue.json", import.meta.url), "utf8"),
+    await readFile(new URL("../src/charts/blue.json", import.meta.url), "utf8"),
   );
   assert.equal(map.version, 2);
   for (const beat of map.beats) {

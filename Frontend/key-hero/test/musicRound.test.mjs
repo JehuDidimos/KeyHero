@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { loadRuleModule } from "./scripts/load-typescript.mjs";
+import { loadRuleModule } from "../scripts/load-typescript.mjs";
 import { createHash } from "node:crypto";
-import { beatToSeconds } from "./scripts/convert-beat-saber.mjs";
+import { beatToSeconds } from "../scripts/convert-beat-saber.mjs";
 
 const { createMusicRound, expireMusicNotes, judgeMusicKey, releaseMusicKey } =
   await loadRuleModule("musicRound");
@@ -63,7 +63,7 @@ test("a skipped frame expires all passed notes and a finished chart ignores inpu
 
 test("the supplied song map has sorted, contiguous IDs and in-bounds times", async () => {
   const map = JSON.parse(
-    await readFile(new URL("./src/charts/blue.json", import.meta.url), "utf8"),
+    await readFile(new URL("../src/charts/blue.json", import.meta.url), "utf8"),
   );
   assert.equal(map.beats.length, 274);
   for (let i = 0; i < map.beats.length; i++) {
@@ -77,7 +77,7 @@ test("the supplied song map has sorted, contiguous IDs and in-bounds times", asy
   assert.equal(map.beats.at(-1).hitTime, 122.455775);
   assert.ok(map.source.maxBpmInfoTimingErrorSeconds < 0.00001);
   const audio = await readFile(
-    new URL(map.audio, new URL("./src/beatmaps/", import.meta.url)),
+    new URL(map.audio, new URL("../src/charts/", import.meta.url)),
   );
   assert.equal(audio.toString("ascii", 0, 4), "OggS");
   assert.equal(

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, mock, test } from "node:test";
 import { createElement as h, act } from "react";
 import { createRoot } from "react-dom/client";
 import { Window } from "happy-dom";
-import { loadMountedModule } from "./scripts/load-mounted.mjs";
+import { loadMountedModule } from "../scripts/load-mounted.mjs";
 
 const { useMusicSession } = await loadMountedModule("hooks/useMusicSession.ts");
 const { usePracticeSession } = await loadMountedModule(
