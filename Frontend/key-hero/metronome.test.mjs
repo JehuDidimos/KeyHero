@@ -1,8 +1,59 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import ts from "typescript";
 import { loadRuleModule } from "./scripts/load-typescript.mjs";
 
 const { scheduleBeatWindow, createKick } = await loadRuleModule("metronome");
+
+test("Start initializes a default-enabled metronome without an off/on toggle", async () => {
+  const require = createRequire(import.meta.url);
+  const source = await readFile(new URL("./src/components/interfaces/useMetronome.ts", import.meta.url), "utf8");
+  const rules = await readFile(new URL("./src/components/interfaces/metronome.ts", import.meta.url), "utf8");
+  const transpile = (text) => ts.transpileModule(text, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText;
+  const dataUrl = (text) => `data:text/javascript;base64,${Buffer.from(text).toString("base64")}`;
+  const runnable = transpile(source)
+    .replace('"react"', JSON.stringify(pathToFileURL(require.resolve("react")).href))
+    .replace('"./metronome"', JSON.stringify(dataUrl(transpile(rules))));
+  const { useMetronome } = await import(dataUrl(runnable));
+  const contexts = [];
+  class MockAudioContext {
+    state = "suspended";
+    gain = { gain: { value: 0 }, connect() {} };
+    resumeCalls = 0;
+    constructor() { contexts.push(this); }
+    createGain() { return this.gain; }
+    async resume() { this.resumeCalls++; this.state = "running"; }
+  }
+  const original = globalThis.AudioContext;
+  globalThis.AudioContext = MockAudioContext;
+  try {
+    let metronome;
+    function Probe() {
+      metronome = useMetronome(120, { current: null }, 0, false);
+      return null;
+    }
+    renderToStaticMarkup(createElement(Probe));
+    assert.equal(metronome.enabled, true);
+    assert.equal(contexts.length, 0, "no audio is initialized before a user gesture");
+    metronome.prepare();
+    await Promise.resolve();
+    assert.equal(contexts.length, 1);
+    assert.equal(contexts[0].resumeCalls, 1);
+    assert.equal(contexts[0].gain.gain.value, metronome.volume);
+    metronome.prepare();
+    await Promise.resolve();
+    assert.equal(contexts.length, 1, "subsequent starts reuse the context");
+    assert.equal(contexts[0].resumeCalls, 2);
+  } finally {
+    if (original === undefined) delete globalThis.AudioContext;
+    else globalThis.AudioContext = original;
+  }
+});
 
 test("120 BPM schedules half-second beats, with accents only on each fourth beat", () => {
   let cursor = null;

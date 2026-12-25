@@ -6,17 +6,14 @@ export function useMetronome(bpm: number, practiceClockRef: RefObject<PracticeCl
   active = true, getTime?: () => number) {
   const audioRef = useRef<AudioContext | null>(null);
   const gainRef = useRef<GainNode | null>(null);
-  const [enabled, setEnabled] = useState(false);
+  const [enabled, setEnabled] = useState(true);
+  const [audioReady, setAudioReady] = useState(false);
   const [starting, setStarting] = useState(false);
-  const [volume, setVolume] = useState(0.2);
+  const [volume, setVolume] = useState(0.4);
   const [error, setError] = useState("");
 
-  async function toggle() {
-    if (enabled) {
-      setEnabled(false);
-      void audioRef.current?.suspend().catch(() => {});
-      return;
-    }
+  // Both Start and the metronome toggle must initialize audio from a user gesture.
+  async function startAudio() {
     setStarting(true);
     setError("");
     try {
@@ -29,10 +26,20 @@ export function useMetronome(bpm: number, practiceClockRef: RefObject<PracticeCl
         gainRef.current = gain;
       }
       await context.resume(); // Called from the button's user gesture.
-      if (context.state !== "closed") setEnabled(true);
+      if (context.state !== "closed" && audioRef.current === context) setAudioReady(true);
     } catch {
       setError("Could not start the metronome. Try turning it on again.");
     } finally { setStarting(false); }
+  }
+
+  async function toggle() {
+    if (enabled) {
+      setEnabled(false);
+      void audioRef.current?.suspend().catch(() => {});
+      return;
+    }
+    setEnabled(true);
+    await startAudio();
   }
 
   function changeVolume(value: number) {
@@ -42,15 +49,13 @@ export function useMetronome(bpm: number, practiceClockRef: RefObject<PracticeCl
   }
 
   function prepare() {
-    if (enabled) void audioRef.current?.resume().catch(() => {
-      setError("Could not resume the metronome. Try turning it on again.");
-    });
+    if (enabled) void startAudio();
   }
 
   useEffect(() => {
     const context = audioRef.current;
     const gain = gainRef.current;
-    if (!active || !enabled || !context || !gain) return;
+    if (!active || !enabled || !audioReady || !context || !gain) return;
     let cursor: number | null = null;
     let disposed = false;
     const voices = new Set<ReturnType<typeof createKick>>();
@@ -95,7 +100,7 @@ export function useMetronome(bpm: number, practiceClockRef: RefObject<PracticeCl
       document.removeEventListener("visibilitychange", visibilityChanged);
       cancelVoices();
     };
-  }, [enabled, bpm, resetKey, practiceClockRef, active, getTime]);
+  }, [enabled, audioReady, bpm, resetKey, practiceClockRef, active, getTime]);
 
   useEffect(() => () => {
     const context = audioRef.current;
