@@ -189,18 +189,17 @@ test("duplicate and stale expiry IDs cannot deduct lives for resolved targets", 
   assert.equal(resolvePractice(expired, [10, 11], [], "f"), expired);
 });
 
-test("lives clamp at zero while input, expiry, and scoring continue", () => {
+test("zero lives preserves the fatal result and ignores further input and expiry", () => {
   const initial = { ...start(), lives: 1 };
   const failed = resolvePractice(initial, [], ["z"], "f", ["perfect"]);
   assert.equal(failed.lives, 0);
   assert.equal(failed.points, -15);
   const expired = resolvePractice(failed, [11], [], "f");
-  assert.equal(expired.lives, 0);
-  assert.equal(expired.points, -30);
+  assert.equal(expired, failed);
   const correct = resolvePractice(expired, [], ["d"], "f", ["perfect"]);
-  assert.equal(correct.lives, 0, "successful input does not restore lives");
-  assert.equal(correct.points, 20);
-  assert.equal(correct.firstLetterId, 13);
+  assert.equal(correct, failed);
+  assert.equal(correct.points, -15);
+  assert.equal(correct.firstLetterId, 11);
   const fresh = createPracticeRound(
     "f",
     3,
@@ -208,6 +207,57 @@ test("lives clamp at zero while input, expiry, and scoring continue", () => {
   );
   assert.equal(fresh.lives, startingPracticeLives);
   assert.equal(fresh.points, 0);
+});
+
+test("batched input stops immediately after a wrong letter exhausts lives", () => {
+  const initial = { ...start(), lives: 3 };
+  const next = resolvePractice(initial, [], ["a", "z", "d"], "f", [
+    "early",
+    "perfect",
+    "perfect",
+  ]);
+  assert.equal(next.lives, 0);
+  assert.equal(next.points, -20);
+  assert.equal(next.correct, 1);
+  assert.equal(next.wrong, 1);
+  assert.equal(next.firstLetterId, 12);
+  assert.deepEqual(next.letters, ["d", "f", "f"]);
+  assert.equal(next.lastCorrect, false);
+});
+
+test("a fatal early or late correct hit ignores trailing input and keeps its own result", () => {
+  for (const judgment of ["early", "late"]) {
+    const next = resolvePractice(
+      { ...start(), lives: 1 },
+      [],
+      ["a", "s"],
+      "f",
+      [judgment, "perfect"],
+    );
+    assert.equal(next.lives, 0);
+    assert.equal(next.points, -5);
+    assert.equal(next.correct, 1);
+    assert.equal(next.wrong, 0);
+    assert.equal(next.firstLetterId, 11);
+    assert.equal(next.lastCorrect, true);
+  }
+});
+
+test("fatal delayed expiry ignores remaining expired targets and all accompanying input", () => {
+  const next = resolvePractice(
+    { ...start(), lives: 3 },
+    [10, 11, 12],
+    ["d"],
+    "f",
+    ["perfect"],
+  );
+  assert.equal(next.lives, 0);
+  assert.equal(next.missed, 2);
+  assert.equal(next.correct + next.wrong, 0);
+  assert.equal(next.points, -30);
+  assert.equal(next.firstLetterId, 12);
+  assert.deepEqual(next.letters, ["d", "f", "f"]);
+  assert.equal(next.lastCorrect, null);
 });
 
 test("a no-op returns the same round without generating replacement letters", () => {

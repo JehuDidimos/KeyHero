@@ -11,6 +11,10 @@ timing feedback, and restart/difficulty resets. Pure rules remain in
 `game/practiceTempo.ts` owns progression and beat/time conversions, while
 `game/practiceMotion.ts` samples visual travel. The controller supplies one
 per-round tempo timeline to scheduling, animation, and metronome playback.
+`usePracticeSession` derives game-over state from zero lives and stops activity;
+startup and countdown remain in `useSessionStart`. `SessionStartOverlay` has a
+specific Game Over view with an accessible announcement and a focused Play again
+button. Its replay callback reuses the controller's reset and countdown actions.
 `usePracticeClock` owns visible practice time; animation only samples deadlines.
 Music round state, expiry, pressed keys, hold recovery, feedback, and named actions
 live in `useMusicSession`. `useSongPlayback` owns transport; `MusicPractice`

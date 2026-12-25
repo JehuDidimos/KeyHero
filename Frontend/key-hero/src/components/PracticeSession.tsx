@@ -16,6 +16,8 @@ export default function PracticeSession() {
     bpm,
     tempo,
     round,
+    isGameOver,
+    isPlaying,
     timingFeedback,
     lettersRef,
     inputRef,
@@ -24,6 +26,7 @@ export default function PracticeSession() {
     timeline,
     handleDifficultyChange,
     restart,
+    playAgain,
     inputHandlers,
     startFlow,
     getMetronomeTime,
@@ -32,7 +35,7 @@ export default function PracticeSession() {
     tempo,
     practiceClock,
     animationRound,
-    startFlow.phase !== "ready",
+    startFlow.phase === "countdown" || isPlaying,
     getMetronomeTime,
   );
   return (
@@ -72,7 +75,7 @@ export default function PracticeSession() {
           letterArray={round.letters}
           firstLetterId={round.firstLetterId}
           difficulty={difficulty.difficultyLevel}
-          running={startFlow.phase === "playing"}
+          running={isPlaying}
           timeline={timeline}
           targetRowRef={lettersRef}
         />
@@ -88,17 +91,27 @@ export default function PracticeSession() {
           ref={inputRef}
           label="Typing practice input"
           describedBy="typing-instructions typing-target"
-          disabled={startFlow.phase !== "playing"}
+          disabled={!isPlaying}
           {...inputHandlers}
         />
-        <SessionStartOverlay
-          phase={startFlow.phase}
-          countdown={startFlow.countdown}
-          onStart={() => {
-            metronome.prepare();
-            startFlow.start();
-          }}
-        />
+        {isGameOver ? (
+          <SessionStartOverlay
+            phase="gameOver"
+            onPlayAgain={() => {
+              metronome.prepare();
+              playAgain();
+            }}
+          />
+        ) : (
+          <SessionStartOverlay
+            phase={startFlow.phase}
+            countdown={startFlow.countdown}
+            onStart={() => {
+              metronome.prepare();
+              startFlow.start();
+            }}
+          />
+        )}
         <p id="typing-instructions" className="visually-hidden">
           Type the underlined letter. Letters and numbers count as attempts.
           Unanswered letters advance automatically 0.4 seconds after arrival.

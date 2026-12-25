@@ -11,7 +11,7 @@ Beyond those bands the sign produces early or late. `timingWindowsMs` holds the
 adjustable thresholds. All inputs use audio/practice seconds, not wall-clock dates
 or falling glyph positions. Practice physical keydown captures the timestamp;
 composition and input-only events use their receipt time. For batched practice
-input, each character is scored individually and the final character determines
+input, each processed character is scored individually and the final resolved character determines
 the displayed feedback.
 
 Practice exposes current time and letter arrival times through `PracticeClock`.
@@ -26,6 +26,11 @@ letter displays its timing grade and corresponding points. This decision stays
 in `usePracticeSession`; the timing component only renders the supplied judgment.
 Repeated wrong attempts increment the feedback sequence to trigger a fresh
 animation. Ignored input produces no new feedback.
+
+At zero lives the round stops immediately, including in the middle of a batch.
+Feedback describes the fatal input's grade, ignoring trailing characters. If
+expiry exhausts lives before delayed input is judged, final feedback is miss and
+the input is ignored. The final feedback stays visible until reset or replay.
 
 Music uses the authoritative playback clock directly on keydown. Missed notes
 display miss; repeated/held keydown events are ignored. The existing ±160 ms

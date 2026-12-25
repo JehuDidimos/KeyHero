@@ -48,9 +48,10 @@ export function usePracticeSession() {
   const bpmRef = useRef(startingBpm);
   const startFlow = useSessionStart(startingBpm, inputRef);
   const { phaseRef, getCountInTime } = startFlow;
-  const { getTime: getPracticeTime, reset: resetClock } = usePracticeClock(
-    startFlow.phase === "playing",
-  );
+  const isGameOver = round.lives === 0;
+  const isPlaying = startFlow.phase === "playing" && !isGameOver;
+  const { getTime: getPracticeTime, reset: resetClock } =
+    usePracticeClock(isPlaying);
   const scheduling = useMemo(
     () => ({
       tempo,
@@ -64,16 +65,18 @@ export function usePracticeSession() {
   const scheduleRef = useRef(schedule);
   const commitRound = useCallback(
     (next: typeof round) => {
-      const nextSchedule = replenishPracticeSchedule(
-        scheduleRef.current,
-        next,
-        getPracticeTime(),
-        scheduling,
-      );
-      scheduleRef.current = nextSchedule;
-      setSchedule(nextSchedule);
       roundRef.current = next;
       setRound(next);
+      if (next.lives > 0) {
+        const nextSchedule = replenishPracticeSchedule(
+          scheduleRef.current,
+          next,
+          getPracticeTime(),
+          scheduling,
+        );
+        scheduleRef.current = nextSchedule;
+        setSchedule(nextSchedule);
+      }
     },
     [getPracticeTime, scheduling],
   );
@@ -104,7 +107,8 @@ export function usePracticeSession() {
   );
   const onPracticeExpired = useCallback(
     (ids: readonly number[]) => {
-      if (phaseRef.current !== "playing") return;
+      if (phaseRef.current !== "playing" || roundRef.current.lives === 0)
+        return;
       const current = roundRef.current;
       const next = resolvePractice(current, ids, [], difficulty.alphabetPool);
       if (next !== current) {
@@ -119,9 +123,11 @@ export function usePracticeSession() {
     [difficulty.alphabetPool, phaseRef, commitRound],
   );
   useEffect(() => {
-    if (startFlow.phase !== "playing") return;
+    if (!isPlaying) return;
     let frame = 0;
     const tick = () => {
+      if (phaseRef.current !== "playing" || roundRef.current.lives === 0)
+        return;
       const timeSeconds = getPracticeTime();
       const nextBpm = tempo.bpmAtTime(timeSeconds);
       if (nextBpm !== bpmRef.current) {
@@ -131,11 +137,11 @@ export function usePracticeSession() {
       onPracticeExpired(
         expiredPracticeTargets(scheduleRef.current, timeSeconds),
       );
-      frame = requestAnimationFrame(tick);
+      if (roundRef.current.lives > 0) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [startFlow.phase, onPracticeExpired, getPracticeTime, tempo]);
+  }, [isPlaying, phaseRef, onPracticeExpired, getPracticeTime, tempo]);
   const composingRef = useRef(false);
 
   useEffect(() => {
@@ -143,6 +149,8 @@ export function usePracticeSession() {
     if (!container) return;
 
     const observer = new ResizeObserver(() => {
+      const current = roundRef.current;
+      if (current.lives === 0) return;
       const cell = container.firstElementChild;
       if (!cell) return;
       const cellWidth = cell.getBoundingClientRect().width;
@@ -150,7 +158,6 @@ export function usePracticeSession() {
       const count = Math.max(1, Math.floor(container.clientWidth / cellWidth));
       const extraLetters = createRound(difficulty.alphabetPool, count).letters;
 
-      const current = roundRef.current;
       if (current.letters.length < count) {
         const next = {
           ...current,
@@ -173,7 +180,7 @@ export function usePracticeSession() {
     pressTimeRef.current = null;
     const keys = input.value.toLowerCase().match(/[a-z0-9]/g) ?? [];
     input.value = "";
-    if (phaseRef.current !== "playing") return;
+    if (phaseRef.current !== "playing" || roundRef.current.lives === 0) return;
     if (keys.length === 0) return;
 
     const current = roundRef.current;
@@ -183,6 +190,14 @@ export function usePracticeSession() {
       [],
       difficulty.alphabetPool,
     );
+    if (prepared.lives === 0) {
+      commitRound(prepared);
+      setTimingFeedback((previous) => ({
+        judgment: "miss",
+        sequence: (previous?.sequence ?? 0) + 1,
+      }));
+      return;
+    }
     const judgments = keys.map((_, index) => {
       const hitTime = clock?.getHitTime(prepared.firstLetterId + index);
       return hitTime !== undefined && pressedTime !== undefined
@@ -197,8 +212,9 @@ export function usePracticeSession() {
       judgments,
     );
     // Feedback follows the resolved attempt, so a wrong letter always shows Miss.
+    const resolvedInputCount = next.firstLetterId - prepared.firstLetterId;
     const judgment = next.lastCorrect
-      ? judgments[judgments.length - 1]
+      ? judgments[resolvedInputCount - 1]
       : "miss";
     setTimingFeedback((previous) => ({
       judgment,
@@ -245,9 +261,15 @@ export function usePracticeSession() {
     resetRound(difficulty);
   }
 
+  function playAgain() {
+    if (roundRef.current.lives > 0) return;
+    resetRound(difficulty);
+    startFlow.start();
+  }
+
   const inputHandlers: ComponentProps<"input"> = {
     onKeyDown: (event) => {
-      if (phaseRef.current !== "playing") {
+      if (phaseRef.current !== "playing" || roundRef.current.lives === 0) {
         event.preventDefault();
         return;
       }
@@ -285,6 +307,8 @@ export function usePracticeSession() {
     bpm,
     tempo,
     round,
+    isGameOver,
+    isPlaying,
     timingFeedback,
     lettersRef,
     inputRef,
@@ -293,6 +317,7 @@ export function usePracticeSession() {
     timeline,
     handleDifficultyChange,
     restart,
+    playAgain,
     inputHandlers,
     startFlow,
     getMetronomeTime,

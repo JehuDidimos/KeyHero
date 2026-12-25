@@ -185,3 +185,16 @@ test("the typing input can be disabled without autofocus before Go", () => {
   assert.match(html, /disabled=""/);
   assert.doesNotMatch(html, /autofocus/i);
 });
+
+test("the existing session overlay announces Game Over and offers a focused replay button", () => {
+  const html = renderToStaticMarkup(
+    createElement(SessionStartOverlay, { phase: "gameOver", onPlayAgain() {} }),
+  );
+  assert.match(html, /session-start-overlay/);
+  assert.match(
+    html,
+    /role="status".*aria-live="polite".*<strong>Game Over<\/strong>/,
+  );
+  assert.match(html, /<button type="button" autofocus="">Play again<\/button>/);
+  assert.doesNotMatch(html, /session-start-go/);
+});

@@ -36,13 +36,22 @@ points, and both update in `resolvePractice` from the same resolved result.
 | Correct letter, good/great/perfect | Existing reward | 0 |
 
 A wrong letter loses two lives total, even with early or late timing. Each
-character in batched input applies its own penalty. Duplicate or stale expiry IDs
+processed character in batched input applies its own penalty. Duplicate or stale expiry IDs
 cannot deduct lives for a target that has already been resolved.
 
 `PracticeSession` passes `round.lives` to `SessionStats`; the display does not own
 state or apply deductions. Restart and difficulty changes create a new round with
-six lives. Lives clamp at zero, while input, scoring, and queue progression
-continue. There is no game-over transition in this version. Music is unchanged.
+six lives. Lives clamp at zero and end the round. `resolvePractice` retains the
+fatal result and stops processing: trailing batched input and remaining expired
+targets do not change points, counters, or the queue. Calls against an already
+finished round return the same object.
+
+`usePracticeSession` derives `isGameOver` from remaining lives. Input, expiry,
+clock, tempo progression, animation, and metronome scheduling stop at Game Over.
+The final points remain visible. `SessionStartOverlay` reuses the existing cover
+and button styles to announce Game Over and focus Play again. Replay resets the
+round, creates fresh target IDs, and enters the normal countdown while preserving
+difficulty and metronome preferences. Music is unchanged.
 
 ## Music scoring
 

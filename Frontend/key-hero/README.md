@@ -52,6 +52,9 @@ Music keeps its authored chart timing and playback speed.
 Practice starts with six lives. Correct early/late hits cost 5 points and one
 life; good, great, and perfect hits score 20, 35, and 50 with no life loss.
 Wrong letters and unanswered misses cost 15 points and two lives total. Practice
-expires unanswered targets 0.4 seconds after arrival. Lives clamp at zero while
-the round continues, and reset on restart or difficulty changes. The practice
-round rules own deductions; stats display the round's remaining lives.
+expires unanswered targets 0.4 seconds after arrival. Reaching zero lives stops
+the round and displays Game Over with a Play again button. The final score stays
+visible. Play again restores six lives, clears results, resets tempo and targets,
+and starts the normal countdown, preserving difficulty and metronome preferences.
+Restart and difficulty changes return to Ready. The practice round rules own
+deductions and the terminal boundary; stats display the round's remaining lives.

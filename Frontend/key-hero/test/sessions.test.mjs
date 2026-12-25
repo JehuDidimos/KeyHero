@@ -18,6 +18,12 @@ const { default: TimingComponent } = await loadMountedModule(
 const { default: SessionStats } = await loadMountedModule(
   "components/SessionStats.tsx",
 );
+const { default: SessionStartOverlay } = await loadMountedModule(
+  "components/SessionStartOverlay.tsx",
+);
+const { default: PracticeSession } = await loadMountedModule(
+  "components/PracticeSession.tsx",
+);
 const { rainPacing } = await loadMountedModule("game/rainPacing.ts");
 const { useMetronome } = await loadMountedModule("hooks/useMetronome.ts");
 const { createPracticeTempo } = await loadMountedModule(
@@ -334,7 +340,7 @@ async function mountPractice() {
       practice.tempo,
       practice.practiceClock,
       practice.animationRound,
-      practice.startFlow.phase !== "ready",
+      practice.startFlow.phase === "countdown" || practice.isPlaying,
       practice.getMetronomeTime,
     );
     session = { ...practice, metronome };
@@ -344,13 +350,36 @@ async function mountPractice() {
       h("output", { "data-bpm": true }, session.bpm),
       h(TimingComponent, { feedback: session.timingFeedback }),
       h(SessionStats, { ...session.round, label: "Practice results" }),
-      h("input", { ref: session.inputRef, ...session.inputHandlers }),
+      h("input", {
+        ref: session.inputRef,
+        ...session.inputHandlers,
+        disabled: !session.isPlaying,
+      }),
       h(
         "div",
         { ref: session.lettersRef },
         ...session.round.letters.map((letter, index) =>
           h("span", { key: index }, letter),
         ),
+      ),
+      h(
+        SessionStartOverlay,
+        session.isGameOver
+          ? {
+              phase: "gameOver",
+              onPlayAgain: () => {
+                metronome.prepare();
+                practice.playAgain();
+              },
+            }
+          : {
+              phase: session.startFlow.phase,
+              countdown: session.startFlow.countdown,
+              onStart: () => {
+                metronome.prepare();
+                practice.startFlow.start();
+              },
+            },
       ),
     );
   }
@@ -543,6 +572,19 @@ async function setHidden(hidden) {
   });
 }
 
+// Tempo tests keep the player alive while advancing active practice time.
+async function playPracticeFor(milliseconds) {
+  const endTime = session.practiceClock.current.getTime() + milliseconds / 1000;
+  while (session.timeline.targets[0].hitTimeSeconds <= endTime) {
+    const target = session.timeline.targets[0];
+    await step(
+      (target.hitTimeSeconds - session.practiceClock.current.getTime()) * 1000,
+    );
+    await practiceInput(target.letter);
+  }
+  await step((endTime - session.practiceClock.current.getTime()) * 1000);
+}
+
 test("practice increases displayed BPM at active-time boundaries while preserving scheduled targets", async () => {
   await mountPractice();
   const baseBpm = session.bpm;
@@ -563,7 +605,7 @@ test("practice increases displayed BPM at active-time boundaries while preservin
     baseBpm,
     "countdown does not contribute to progression",
   );
-  await step(9999);
+  await playPracticeFor(9999);
   assert.equal(session.bpm, baseBpm);
   await step(1);
   assert.equal(session.bpm, baseBpm + 2);
@@ -589,13 +631,13 @@ test("hidden time freezes practice progression and restart and difficulty change
   await mountPractice();
   const baseBpm = session.bpm;
   await beginPractice();
-  await step(9000);
+  await playPracticeFor(9000);
   await setHidden(true);
   await step(60000);
   assert.equal(session.practiceClock.current.getTime(), 9);
   assert.equal(session.bpm, baseBpm);
   await setHidden(false);
-  await step(1000);
+  await playPracticeFor(1000);
   assert.equal(session.bpm, baseBpm + 2);
   const oldTempo = session.tempo;
   const lastTargetId = session.timeline.targets.at(-1).id;
@@ -605,7 +647,7 @@ test("hidden time freezes practice progression and restart and difficulty change
   assert.notEqual(session.tempo, oldTempo);
   assert.ok(session.timeline.targets[0].id > lastTargetId);
   await beginPractice();
-  await step(20000);
+  await playPracticeFor(20000);
   assert.equal(session.bpm, baseBpm + 4);
   await act(async () =>
     session.handleDifficultyChange({
@@ -633,7 +675,7 @@ test("a cancelled count-in leaves progression at the starting BPM", async () => 
   assert.equal(session.bpm, baseBpm);
   await setHidden(false);
   await beginPractice();
-  await step(9999);
+  await playPracticeFor(9999);
   assert.equal(session.bpm, baseBpm);
   await step(1);
   assert.equal(session.bpm, baseBpm + 2);
@@ -643,9 +685,9 @@ test("practice remains at 180 BPM through delayed frames and continued play", as
   await mountPractice();
   const capTimeSeconds = Math.ceil((180 - session.bpm) / 2) * 10;
   await beginPractice();
-  await step(capTimeSeconds * 1000);
+  await playPracticeFor(capTimeSeconds * 1000);
   assert.equal(session.bpm, 180);
-  await step(60000);
+  await playPracticeFor(60000);
   assert.equal(session.bpm, 180);
   assert.equal(host.querySelector("[data-bpm]").textContent, "180");
 });
@@ -665,7 +707,7 @@ test("tempo increases preserve the metronome timer, decoded sample, and schedule
   await act(async () => session.metronome.prepare());
   await beginPractice();
   const context = contexts[0];
-  await step(9999);
+  await playPracticeFor(9999);
   await act(async () => schedules.at(-1)());
   const beforeBoundaryVoices = [...context.sources];
   const timerCount = schedules.length;
@@ -898,7 +940,7 @@ test("practice ignores ready, countdown, noncharacter, and repeated-key events w
   assert.equal(session.timingFeedback, feedback);
 });
 
-test("practice stats follow life deductions, zero clamping, and round resets", async () => {
+test("practice stats preserve the final score at zero lives and reset for a new round", async () => {
   await mountPractice();
   function assertStats(lives, points) {
     assert.equal(session.round.lives, lives);
@@ -930,14 +972,13 @@ test("practice stats follow life deductions, zero clamping, and round resets", a
   const late = await advanceToTarget(0.2);
   await practiceInput(late.letter);
   assertStats(0, -40);
-  const perfect = await advanceToTarget();
-  await practiceInput(perfect.letter);
-  assertStats(0, 10);
-  assert.equal(
-    session.startFlow.phase,
-    "playing",
-    "zero lives does not end this version of the round",
-  );
+  const finished = session.round;
+  await step(5000);
+  await practiceInput(session.round.letters[0]);
+  assertStats(0, -40);
+  assert.equal(session.round, finished);
+  assert.equal(session.isGameOver, true);
+  assert.equal(session.isPlaying, false);
   await act(async () => session.restart());
   assertStats(6, 0);
   await beginPractice();
@@ -951,4 +992,219 @@ test("practice stats follow life deductions, zero clamping, and round resets", a
   );
   assertStats(6, 0);
   assert.equal(session.startFlow.phase, "ready");
+});
+
+async function mountSingleLetterPractice() {
+  await mountPractice();
+  await act(async () =>
+    session.handleDifficultyChange({
+      ...session.difficulty,
+      alphabetPool: "a",
+    }),
+  );
+  await beginPractice();
+}
+
+for (const outcome of ["wrong", "early", "late"]) {
+  test(`fatal ${outcome} input displays Game Over and freezes the finished round`, async () => {
+    await mountSingleLetterPractice();
+    if (outcome === "wrong") await practiceInput("zzzz");
+    else if (outcome === "early") await practiceInput("aaaaaaa");
+    else {
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const target = session.timeline.targets[0];
+        await step(
+          (target.hitTimeSeconds +
+            0.2 -
+            session.practiceClock.current.getTime()) *
+            1000,
+        );
+        await practiceInput("a");
+      }
+    }
+    assert.equal(session.isGameOver, true);
+    assert.equal(session.isPlaying, false);
+    assert.equal(session.round.lives, 0);
+    assert.equal(session.round.points, outcome === "wrong" ? -45 : -30);
+    assert.equal(
+      session.round.correct + session.round.wrong,
+      outcome === "wrong" ? 3 : 6,
+    );
+    assertPracticeFeedback(
+      outcome === "wrong" ? "miss" : outcome,
+      outcome === "wrong" ? -15 : -5,
+    );
+    assert.equal(session.inputRef.current.disabled, true);
+    const replay = [...host.querySelectorAll("button")].find(
+      (button) => button.textContent === "Play again",
+    );
+    assert.ok(replay);
+    assert.equal(document.activeElement, replay);
+    assert.match(host.textContent, /Game Over/);
+    const round = session.round;
+    const timeline = session.timeline;
+    const feedback = session.timingFeedback;
+    const bpm = session.bpm;
+    const frozenTime = session.practiceClock.current.getTime();
+    assert.equal(frames.size, 0);
+    await practiceInput("a");
+    await key("keydown", "a");
+    await resizePracticeQueue(20);
+    await setHidden(true);
+    await step(30000);
+    await setHidden(false);
+    await step(30000);
+    assert.equal(session.round, round);
+    assert.equal(session.timeline, timeline);
+    assert.equal(session.timingFeedback, feedback);
+    assert.equal(session.practiceClock.current.getTime(), frozenTime);
+    assert.equal(session.bpm, bpm);
+    assert.equal(frames.size, 0);
+  });
+}
+
+test("fatal expiry blocks delayed input and preserves Miss as the final feedback", async () => {
+  await mountSingleLetterPractice();
+  await resizePracticeQueue(4);
+  const initialId = session.round.firstLetterId;
+  const last = session.timeline.targets[3];
+  await practiceInput(last.letter, last.hitTimeSeconds * 1000);
+  assert.equal(session.round.missed, 3);
+  assert.equal(session.round.correct + session.round.wrong, 0);
+  assert.equal(session.round.firstLetterId, initialId + 3);
+  assert.equal(session.round.points, -45);
+  assert.equal(session.isGameOver, true);
+  assertPracticeFeedback("miss", -15);
+});
+
+test("feedback uses the fatal input's timing rather than ignored trailing characters", async () => {
+  await mountSingleLetterPractice();
+  await resizePracticeQueue(2);
+  await practiceInput("aaaaa");
+  assert.equal(session.round.lives, 1);
+  const target = session.timeline.targets[0];
+  await step(
+    (target.hitTimeSeconds + 0.2 - session.practiceClock.current.getTime()) *
+      1000,
+  );
+  const initialId = session.round.firstLetterId;
+  await practiceInput("az");
+  assert.equal(session.isGameOver, true);
+  assert.equal(session.round.correct, 6);
+  assert.equal(session.round.wrong, 0);
+  assert.equal(session.round.firstLetterId, initialId + 1);
+  assertPracticeFeedback("late", -5);
+});
+
+test("same-event input and a stale frame cannot update a newly finished round", async () => {
+  await mountSingleLetterPractice();
+  const pendingFrame = [...frames.values()][0];
+  await act(async () => {
+    const input = session.inputRef.current;
+    input.value = "zzzz";
+    session.inputHandlers.onChange({ currentTarget: input });
+    input.value = "a";
+    session.inputHandlers.onChange({ currentTarget: input });
+    pendingFrame(now);
+  });
+  assert.equal(session.round.wrong, 3);
+  assert.equal(session.round.correct, 0);
+  assert.equal(session.round.points, -45);
+  assert.equal(session.isGameOver, true);
+  assert.equal(frames.size, 0);
+});
+
+test("Play again resets once, preserves preferences, and enters a fresh countdown", async () => {
+  await mountPractice();
+  const difficulty = session.difficulty;
+  const startingBpm = session.bpm;
+  await act(async () => {
+    session.metronome.changeVolume(0.25);
+    await session.metronome.toggle();
+  });
+  await beginPractice();
+  await step(6000);
+  for (let attempt = 0; attempt < 2; attempt++)
+    await practiceInput(wrongPracticeLetter(session.round.letters[0]));
+  assert.equal(session.isGameOver, true);
+  const oldMaximumId =
+    session.round.firstLetterId + session.round.letters.length - 1;
+  const oldAnimationRound = session.animationRound;
+  const replay = [...host.querySelectorAll("button")].find(
+    (button) => button.textContent === "Play again",
+  );
+  await act(async () => {
+    replay.click();
+    replay.click();
+  });
+  assert.equal(session.isGameOver, false);
+  assert.equal(session.startFlow.phase, "countdown");
+  assert.equal(session.startFlow.countdown, 4);
+  assert.equal(session.animationRound, oldAnimationRound + 1);
+  assert.equal(session.round.lives, 6);
+  assert.equal(session.round.points, 0);
+  assert.equal(
+    session.round.correct + session.round.wrong + session.round.missed,
+    0,
+  );
+  assert.equal(session.timingFeedback, null);
+  assert.equal(session.bpm, startingBpm);
+  assert.equal(session.difficulty, difficulty);
+  assert.equal(session.metronome.enabled, false);
+  assert.equal(session.metronome.volume, 0.25);
+  assert.equal(session.practiceClock.current.getTime(), 0);
+  assert.ok(session.timeline.targets[0].id > oldMaximumId);
+  const fresh = session.round;
+  await practiceInput("a");
+  assert.equal(session.round, fresh);
+  await step(80 + (4 * 60000) / startingBpm + 1);
+  assert.equal(session.isPlaying, true);
+  assert.equal(session.inputRef.current.disabled, false);
+  assert.equal(document.activeElement, session.inputRef.current);
+  assert.equal(session.practiceClock.current.getTime(), 0);
+  await act(async () => session.playAgain());
+  assert.equal(
+    session.round,
+    fresh,
+    "a stale replay action cannot reset an active round",
+  );
+});
+
+test("practice UI stops animation and metronome on Game Over and reuses audio on replay", async () => {
+  const fetchMock = mock.method(globalThis, "fetch", async () => ({
+    ok: true,
+    arrayBuffer: async () => new ArrayBuffer(0),
+  }));
+  await act(async () => root.render(h(PracticeSession)));
+  const start = [...host.querySelectorAll("button")].find(
+    (button) => button.textContent === "Start",
+  );
+  await act(async () => start.click());
+  await step(80 + (4 * 60000) / rainPacing.medium.bpm + 1);
+  for (let tick = 0; tick < 3; tick++) await step(4000);
+  assert.match(host.textContent, /Game Over/);
+  const input = host.querySelector("input[type=text]");
+  assert.equal(input.disabled, true);
+  const stats = host.querySelector("#typing-result").querySelectorAll("strong");
+  assert.equal(stats[0].textContent, "0");
+  assert.equal(stats[stats.length - 1].textContent, "-45");
+  assert.equal(frames.size, 0);
+  const context = contexts[0];
+  assert.ok(context.sources.length > 0);
+  assert.ok(
+    context.sources.every((source) => source.stopped && source.disconnected),
+  );
+  const replay = [...host.querySelectorAll("button")].find(
+    (button) => button.textContent === "Play again",
+  );
+  assert.equal(document.activeElement, replay);
+  await act(async () => replay.click());
+  assert.equal(input.disabled, true);
+  assert.doesNotMatch(host.textContent, /Game Over/);
+  assert.equal(host.querySelector("#typing-result strong").textContent, "6");
+  await step(80 + (4 * 60000) / rainPacing.medium.bpm + 1);
+  assert.equal(input.disabled, false);
+  assert.equal(document.activeElement, input);
+  assert.equal(contexts.length, 1);
+  assert.equal(fetchMock.mock.callCount(), 1);
 });

@@ -54,11 +54,11 @@ export function useLetterRain(
         });
     }
     letters.current = next;
-  }, [firstLetterId, count, pacing, musicTimeline, practiceTimeline]);
+  }, [firstLetterId, count, pacing, musicTimeline, practiceTimeline, running]);
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container) return;
+    if (!container || !running) return;
     let geometry: {
       letter: AnimatedLetter;
       start: number;

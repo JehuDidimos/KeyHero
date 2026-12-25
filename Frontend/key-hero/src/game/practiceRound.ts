@@ -100,7 +100,12 @@ export function resolvePractice(
   pool: string,
   judgments: readonly Exclude<TimingJudgment, "miss">[] = [],
 ): PracticeRound {
-  const expiredTargetCount = countExpiredTargets(round, expiredIds);
+  if (round.lives <= 0) return round;
+  // Resolve the fatal expiry, but leave later targets untouched.
+  const expiredTargetCount = Math.min(
+    countExpiredTargets(round, expiredIds),
+    Math.ceil(round.lives / practiceLifePenalty(false, "miss")),
+  );
   if (expiredTargetCount === 0 && keys.length === 0) return round;
 
   const letters = [...round.letters];
@@ -116,13 +121,16 @@ export function resolvePractice(
   // batches longer than the original queue see replacements in the same order.
   let nextLetterIndex = expiredTargetCount;
   let correctInputCount = 0;
+  let resolvedInputCount = 0;
   for (const [index, key] of keys.entries()) {
+    if (lives <= 0) break;
     const isCorrect = key === letters[nextLetterIndex];
     const judgment = judgments[index] ?? "early";
     correctInputCount += Number(isCorrect);
     points += scoreAttempt(isCorrect, judgment);
     lives -= practiceLifePenalty(isCorrect, judgment);
     lastCorrect = isCorrect;
+    resolvedInputCount++;
     // An empty queue has no letter to consume until the first replacement.
     nextLetterIndex = Math.min(nextLetterIndex + 1, letters.length);
     appendReplacement();
@@ -130,9 +138,10 @@ export function resolvePractice(
 
   return {
     letters: letters.slice(nextLetterIndex),
-    firstLetterId: round.firstLetterId + expiredTargetCount + keys.length,
+    firstLetterId:
+      round.firstLetterId + expiredTargetCount + resolvedInputCount,
     correct: round.correct + correctInputCount,
-    wrong: round.wrong + keys.length - correctInputCount,
+    wrong: round.wrong + resolvedInputCount - correctInputCount,
     missed: round.missed + expiredTargetCount,
     points,
     lives: Math.max(0, lives),

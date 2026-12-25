@@ -1,6 +1,6 @@
 import "./styles/SessionStartOverlay.css";
 
-interface SessionStartOverlayProps {
+interface StartOverlayProps {
   phase: "ready" | "countdown" | "playing";
   countdown?: number | null;
   onStart: () => void;
@@ -8,13 +8,33 @@ interface SessionStartOverlayProps {
   disabled?: boolean;
 }
 
-export default function SessionStartOverlay({
-  phase,
-  countdown,
-  onStart,
-  loading = false,
-  disabled = false,
-}: SessionStartOverlayProps) {
+type SessionStartOverlayProps =
+  | StartOverlayProps
+  | {
+      phase: "gameOver";
+      onPlayAgain: () => void;
+    };
+
+export default function SessionStartOverlay(props: SessionStartOverlayProps) {
+  if (props.phase === "gameOver") {
+    return (
+      <div className="session-start-overlay">
+        <div role="status" aria-live="polite" aria-atomic="true">
+          <strong>Game Over</strong>
+        </div>
+        <button type="button" onClick={props.onPlayAgain} autoFocus>
+          Play again
+        </button>
+      </div>
+    );
+  }
+  const {
+    phase,
+    countdown,
+    onStart,
+    loading = false,
+    disabled = false,
+  } = props;
   if (phase === "playing" && countdown !== 0) return null;
   return (
     <div
