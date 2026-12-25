@@ -16,7 +16,9 @@ on correct/wrong/missed counts, independently of points. `SessionStats` displays
 the round's point total. `TimingComponent` only presents timing feedback.
 
 Practice computes a timing judgment per input character using its scheduled
-arrival and captured press time. That same grade feeds scoring and feedback.
+arrival and captured press time. Correct letters use that grade for scoring and feedback.
+Wrong letters always display miss (-15 points); correct letters display their
+timing grade. Batched input scores each character and displays the final result.
 If batched input reaches a new character without a scheduled arrival yet, it
 receives the minimum correct-input grade (early, -5), never a fabricated perfect.
 Stale expiry IDs cannot penalize an already consumed practice letter.

@@ -196,7 +196,10 @@ export function usePracticeSession() {
       difficulty.alphabetPool,
       judgments,
     );
-    const judgment = judgments[judgments.length - 1];
+    // Feedback follows the resolved attempt, so a wrong letter always shows Miss.
+    const judgment = next.lastCorrect
+      ? judgments[judgments.length - 1]
+      : "miss";
     setTimingFeedback((previous) => ({
       judgment,
       sequence: (previous?.sequence ?? 0) + 1,

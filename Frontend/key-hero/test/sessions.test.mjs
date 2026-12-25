@@ -12,6 +12,9 @@ const { usePracticeSession } = await loadMountedModule(
 const { default: LetterFallSpace } = await loadMountedModule(
   "components/LetterFallSpace.tsx",
 );
+const { default: TimingComponent } = await loadMountedModule(
+  "components/TimingComponent.tsx",
+);
 const { rainPacing } = await loadMountedModule("game/rainPacing.ts");
 const { useMetronome } = await loadMountedModule("hooks/useMetronome.ts");
 const { createPracticeTempo } = await loadMountedModule(
@@ -336,6 +339,7 @@ async function mountPractice() {
       "div",
       null,
       h("output", { "data-bpm": true }, session.bpm),
+      h(TimingComponent, { feedback: session.timingFeedback }),
       h("input", { ref: session.inputRef, ...session.inputHandlers }),
       h(
         "div",
@@ -395,6 +399,7 @@ test("mounted practice expiry and resize share a schedule without retiming exist
   );
   await step((original.hitTimeSeconds + 0.4) * 1000);
   assert.equal(session.round.missed, 1);
+  assertPracticeFeedback("miss", -15);
   const next = session.round;
   await step(0);
   assert.equal(session.round, next);
@@ -723,4 +728,162 @@ test("practice rendering and resize sample beat progress without retiming target
   await step(0);
   assert.equal(glyph.style.transform, "translateY(410px)");
   assert.equal(target.hitTimeSeconds, deadline);
+});
+
+// Drive the mounted controller's change handler directly to represent single
+// characters and batched paste consistently in the simulated browser.
+async function practiceInput(value, delayMilliseconds = 0) {
+  await act(async () => {
+    now += delayMilliseconds;
+    const input = session.inputRef.current;
+    input.value = value;
+    session.inputHandlers.onChange({ currentTarget: input });
+  });
+}
+
+function wrongPracticeLetter(letter) {
+  return letter === "a" ? "z" : "a";
+}
+
+function assertPracticeFeedback(judgment, points) {
+  assert.equal(session.timingFeedback.judgment, judgment);
+  const indicator = host.querySelector(".timing-indicator");
+  assert.equal(indicator.dataset.judgment, judgment);
+  assert.equal(indicator.textContent, `${judgment} ${points}pts`);
+}
+
+for (const [offsetSeconds, judgment, points] of [
+  [-0.2, "early", -5],
+  [0, "perfect", 50],
+  [0.06, "great", 35],
+  [0.1, "good", 20],
+  [0.2, "late", -5],
+]) {
+  test(`wrong practice letter with ${judgment} timing displays Miss and deducts 15`, async () => {
+    await mountPractice();
+    await beginPractice();
+    const target = session.timeline.targets[0];
+    await step((target.hitTimeSeconds + offsetSeconds) * 1000);
+    await practiceInput(wrongPracticeLetter(target.letter));
+    assert.equal(session.round.correct, 0);
+    assert.equal(session.round.wrong, 1);
+    assert.equal(session.round.missed, 0);
+    assert.equal(session.round.points, -15);
+    assertPracticeFeedback("miss", -15);
+  });
+
+  test(`correct practice letter retains its ${judgment} grade and ${points} points`, async () => {
+    await mountPractice();
+    await beginPractice();
+    const target = session.timeline.targets[0];
+    await step((target.hitTimeSeconds + offsetSeconds) * 1000);
+    await practiceInput(target.letter);
+    assert.equal(session.round.correct, 1);
+    assert.equal(session.round.wrong, 0);
+    assert.equal(session.round.missed, 0);
+    assert.equal(session.round.points, points);
+    assertPracticeFeedback(judgment, points);
+  });
+}
+
+async function resizePracticeQueue(count) {
+  const queue = session.lettersRef.current;
+  Object.defineProperty(queue, "clientWidth", {
+    configurable: true,
+    value: count * 40,
+  });
+  queue.firstElementChild.getBoundingClientRect = () => ({ width: 40 });
+  await act(async () => {
+    for (const observer of observers) observer.callback();
+  });
+}
+
+for (const finalCorrect of [false, true]) {
+  test(`batched practice input scores both characters and displays the final ${finalCorrect ? "correct" : "incorrect"} result`, async () => {
+    await mountPractice();
+    await resizePracticeQueue(2);
+    await beginPractice();
+    const [first, second] = session.timeline.targets;
+    await step(first.hitTimeSeconds * 1000);
+    const input = finalCorrect
+      ? wrongPracticeLetter(first.letter) + second.letter
+      : first.letter + wrongPracticeLetter(second.letter);
+    await practiceInput(input);
+    assert.equal(session.round.correct, 1);
+    assert.equal(session.round.wrong, 1);
+    assert.equal(session.round.missed, 0);
+    assert.equal(session.round.firstLetterId, first.id + 2);
+    assert.equal(session.round.points, finalCorrect ? -20 : 35);
+    assertPracticeFeedback(
+      finalCorrect ? "early" : "miss",
+      finalCorrect ? -5 : -15,
+    );
+  });
+}
+
+for (const correct of [false, true]) {
+  test(`delayed ${correct ? "correct" : "incorrect"} practice input resolves expiry first and reports the current attempt once`, async () => {
+    await mountPractice();
+    await resizePracticeQueue(2);
+    await beginPractice();
+    const [first, second] = session.timeline.targets;
+    // Advance the clock without running animation frames, so input must catch up.
+    await practiceInput(
+      correct ? second.letter : wrongPracticeLetter(second.letter),
+      second.hitTimeSeconds * 1000,
+    );
+    assert.equal(session.round.missed, 1);
+    assert.equal(session.round.correct, Number(correct));
+    assert.equal(session.round.wrong, Number(!correct));
+    assert.equal(session.round.firstLetterId, first.id + 2);
+    assert.equal(session.round.points, correct ? 35 : -30);
+    assertPracticeFeedback(correct ? "perfect" : "miss", correct ? 50 : -15);
+    const resolved = session.round;
+    const feedback = session.timingFeedback;
+    await step(0);
+    assert.equal(session.round, resolved);
+    assert.equal(session.timingFeedback, feedback);
+  });
+}
+
+test("repeated wrong practice attempts trigger fresh Miss animations", async () => {
+  await mountPractice();
+  await beginPractice();
+  const first = session.timeline.targets[0];
+  await step(first.hitTimeSeconds * 1000);
+  await practiceInput(wrongPracticeLetter(first.letter));
+  const sequence = session.timingFeedback.sequence;
+  const firstAnimation = host.querySelector(".timing-indicator span");
+  const second = session.timeline.targets[0];
+  await step(
+    (second.hitTimeSeconds - session.practiceClock.current.getTime()) * 1000,
+  );
+  await practiceInput(wrongPracticeLetter(second.letter));
+  assert.equal(session.round.wrong, 2);
+  assert.equal(session.round.points, -30);
+  assertPracticeFeedback("miss", -15);
+  assert.equal(session.timingFeedback.sequence, sequence + 1);
+  assert.notEqual(host.querySelector(".timing-indicator span"), firstAnimation);
+});
+
+test("practice ignores ready, countdown, noncharacter, and repeated-key events without new feedback", async () => {
+  await mountPractice();
+  const initial = session.round;
+  await practiceInput("a");
+  assert.equal(session.round, initial);
+  assert.equal(session.timingFeedback, null);
+  await act(async () => session.startFlow.start());
+  await practiceInput("a");
+  assert.equal(session.round, initial);
+  assert.equal(session.timingFeedback, null);
+  await step(80 + (4 * 60000) / session.bpm);
+  const target = session.timeline.targets[0];
+  await step(target.hitTimeSeconds * 1000);
+  await practiceInput(wrongPracticeLetter(target.letter));
+  const resolved = session.round;
+  const feedback = session.timingFeedback;
+  await practiceInput("!?");
+  await key("keydown", "a", true);
+  assert.equal(session.round, resolved);
+  assert.equal(session.timingFeedback, feedback);
 });
