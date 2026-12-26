@@ -37,10 +37,13 @@ export function usePracticeMissSound({
     const { context, buffer, sources } = audioRef.current;
     if (!context || !buffer || context.state !== "running") return;
     try {
+        let gain = context.createGain();
+        gain.gain.value = 0.1;
+        gain.connect(context.destination);
       while (roundPlaybackRef.current.pendingMissCount > 0) {
         const source = context.createBufferSource();
         source.buffer = buffer;
-        source.connect(context.destination);
+        source.connect(gain);
         source.onended = () => {
           source.disconnect();
           sources.delete(source);

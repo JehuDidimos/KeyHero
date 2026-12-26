@@ -1,7 +1,7 @@
 export const practiceTempoProgression = Object.freeze({
   increaseEverySeconds: 5,
-  increaseByBpm: 4,
-  maximumBpm: 200,
+  increaseByBpm: 8,
+  maximumBpm: 210,
 });
 
 /** The metronome needs beat timing, without knowing the progression policy. */
