@@ -9,6 +9,7 @@ import { usePracticeSession } from "../hooks/usePracticeSession";
 import MetronomeControls from "./MetronomeControls";
 import { useMetronome } from "../hooks/useMetronome";
 import { usePracticeMissSound } from "../hooks/usePracticeMissSound";
+import { usePracticePerfectSound } from "../hooks/usePracticePerfectSound";
 import SessionStartOverlay from "./SessionStartOverlay";
 
 export default function PracticeSession() {
@@ -34,6 +35,10 @@ export default function PracticeSession() {
   } = usePracticeSession();
   const missSound = usePracticeMissSound({
     resolvedMissCount: round.wrong + round.missed,
+    roundId: animationRound,
+  });
+  const perfectSound = usePracticePerfectSound({
+    perfectHits: round.perfectHits,
     roundId: animationRound,
   });
   const metronome = useMetronome(
@@ -105,6 +110,7 @@ export default function PracticeSession() {
             onPlayAgain={() => {
               metronome.prepare();
               void missSound.prepare();
+              void perfectSound.prepare();
               playAgain();
             }}
           />
@@ -115,6 +121,7 @@ export default function PracticeSession() {
             onStart={() => {
               metronome.prepare();
               void missSound.prepare();
+              void perfectSound.prepare();
               startFlow.start();
             }}
           />

@@ -23,6 +23,10 @@ If batched input reaches a new character without a scheduled arrival yet, it
 receives the minimum correct-input grade (early, -5), never a fabricated perfect.
 Stale expiry IDs cannot penalize an already consumed practice letter.
 
+The practice round also tracks `perfectHits`, the subset of correct results
+judged perfect. This cumulative count drives the perfect audio cue independently
+of the last displayed feedback. It resets with the round and does not change scoring.
+
 ## Practice lives
 
 `src/game/practiceRound.ts` owns `startingPracticeLives` (6) and the pure

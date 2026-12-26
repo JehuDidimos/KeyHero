@@ -50,6 +50,7 @@ export interface PracticeRound {
   letters: string[];
   firstLetterId: number;
   correct: number;
+  perfectHits: number;
   wrong: number;
   missed: number;
   points: number;
@@ -69,6 +70,7 @@ export function createPracticeRound(
     ),
     firstLetterId,
     correct: 0,
+    perfectHits: 0,
     wrong: 0,
     missed: 0,
     points: 0,
@@ -121,12 +123,14 @@ export function resolvePractice(
   // batches longer than the original queue see replacements in the same order.
   let nextLetterIndex = expiredTargetCount;
   let correctInputCount = 0;
+  let perfectInputCount = 0;
   let resolvedInputCount = 0;
   for (const [index, key] of keys.entries()) {
     if (lives <= 0) break;
     const isCorrect = key === letters[nextLetterIndex];
     const judgment = judgments[index] ?? "early";
     correctInputCount += Number(isCorrect);
+    if (isCorrect && judgment === "perfect") perfectInputCount++;
     points += scoreAttempt(isCorrect, judgment);
     lives -= practiceLifePenalty(isCorrect, judgment);
     lastCorrect = isCorrect;
@@ -141,6 +145,7 @@ export function resolvePractice(
     firstLetterId:
       round.firstLetterId + expiredTargetCount + resolvedInputCount,
     correct: round.correct + correctInputCount,
+    perfectHits: round.perfectHits + perfectInputCount,
     wrong: round.wrong + resolvedInputCount - correctInputCount,
     missed: round.missed + expiredTargetCount,
     points,

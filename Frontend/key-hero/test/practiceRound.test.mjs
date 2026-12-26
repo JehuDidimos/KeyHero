@@ -145,6 +145,7 @@ test("correct practice input updates lives and points from the same timing grade
     assert.equal(next.points, points);
     assert.equal(next.lives, startingPracticeLives - penalty);
     assert.equal(next.correct, 1);
+    assert.equal(next.perfectHits, judgment === "perfect" ? 1 : 0);
     assert.equal(
       initial.lives,
       startingPracticeLives,
@@ -342,4 +343,59 @@ test("an initially empty queue still replenishes and resolves subsequent batched
   assert.equal(next.points, -10);
   assert.equal(next.lives, 2);
   assert.equal(next.lastCorrect, false);
+});
+
+test("only correct perfect hits increment the round's perfect counter", () => {
+  const initial = start();
+  assert.equal(initial.perfectHits, 0);
+  const next = resolvePractice(initial, [], ["a", "z", "d"], "f", [
+    "perfect",
+    "perfect",
+    "great",
+  ]);
+  assert.equal(next.correct, 2);
+  assert.equal(next.wrong, 1);
+  assert.equal(next.perfectHits, 1);
+  assert.equal(initial.perfectHits, 0);
+  const another = resolvePractice(next, [], ["f"], "f", ["perfect"]);
+  assert.equal(another.perfectHits, 2);
+  assert.equal(
+    resolvePractice(another, [another.firstLetterId], [], "f").perfectHits,
+    2,
+  );
+});
+
+test("perfects count individually in a batch, including before a final wrong letter", () => {
+  const next = resolvePractice(start(), [], ["a", "s", "z"], "f", [
+    "perfect",
+    "perfect",
+    "perfect",
+  ]);
+  assert.equal(next.perfectHits, 2);
+  assert.equal(next.lastCorrect, false);
+  assert.equal(next.points, 85);
+});
+
+test("perfects after fatal input or expiry are ignored and new rounds reset the count", () => {
+  const fatal = resolvePractice(
+    { ...start(), lives: 2 },
+    [],
+    ["a", "z", "d"],
+    "f",
+    ["perfect", "perfect", "perfect"],
+  );
+  assert.equal(fatal.perfectHits, 1);
+  assert.equal(fatal.correct, 1);
+  assert.equal(fatal.lives, 0);
+  assert.equal(resolvePractice(fatal, [], ["d"], "f", ["perfect"]), fatal);
+  const expired = resolvePractice({ ...start(), lives: 1 }, [10], ["s"], "f", [
+    "perfect",
+  ]);
+  assert.equal(expired.perfectHits, 0);
+  const fresh = createPracticeRound(
+    "a",
+    3,
+    fatal.firstLetterId + fatal.letters.length,
+  );
+  assert.equal(fresh.perfectHits, 0);
 });

@@ -29,6 +29,9 @@ const { useMetronome } = await loadMountedModule("hooks/useMetronome.ts");
 const { usePracticeMissSound } = await loadMountedModule(
   "hooks/usePracticeMissSound.ts",
 );
+const { usePracticePerfectSound } = await loadMountedModule(
+  "hooks/usePracticePerfectSound.ts",
+);
 const { createPracticeTempo } = await loadMountedModule(
   "game/practiceTempo.ts",
 );
@@ -58,11 +61,15 @@ class AudioContextStub {
   state = "suspended";
   destination = {};
   sources = [];
+  gains = [];
+  decodeCalls = 0;
   constructor() {
     contexts.push(this);
   }
-  async decodeAudioData() {
-    return { duration: 20 };
+  async decodeAudioData(data) {
+    this.decodeCalls++;
+    this.assetUrl = data.assetUrl;
+    return { duration: 20, assetUrl: data.assetUrl };
   }
   async resume() {
     this.state = "running";
@@ -76,11 +83,15 @@ class AudioContextStub {
   createBufferSource() {
     const source = {
       stopped: false,
-      connect() {},
+      connect(destination) {
+        this.destination = destination;
+      },
       disconnect() {
         this.disconnected = true;
       },
-      start() {},
+      start(time) {
+        this.startTime = time;
+      },
       stop() {
         this.stopped = true;
       },
@@ -89,12 +100,34 @@ class AudioContextStub {
     return source;
   }
   createGain() {
-    return {
+    const gain = {
       gain: { value: 0, setValueAtTime() {}, setTargetAtTime() {} },
-      connect() {},
-      disconnect() {},
+      connect(destination) {
+        this.destination = destination;
+      },
+      disconnect() {
+        this.disconnected = true;
+      },
     };
+    this.gains.push(gain);
+    return gain;
   }
+}
+
+function audioResponse(url) {
+  return {
+    ok: true,
+    arrayBuffer: async () =>
+      Object.assign(new ArrayBuffer(0), { assetUrl: url }),
+  };
+}
+
+function audioContextFor(assetName) {
+  const context = contexts.find((candidate) =>
+    candidate.assetUrl?.endsWith(`/${assetName}`),
+  );
+  assert.ok(context, `expected audio prepared for ${assetName}`);
+  return context;
 }
 
 beforeEach(() => {
@@ -120,10 +153,7 @@ beforeEach(() => {
       return id;
     },
     cancelAnimationFrame: (id) => frames.delete(id),
-    fetch: async () => ({
-      ok: true,
-      arrayBuffer: async () => new ArrayBuffer(0),
-    }),
+    fetch: async (url) => audioResponse(url),
     IS_REACT_ACT_ENVIRONMENT: true,
   };
   for (const [name, value] of Object.entries(globals)) {
@@ -343,6 +373,10 @@ async function mountPractice() {
       resolvedMissCount: practice.round.wrong + practice.round.missed,
       roundId: practice.animationRound,
     });
+    const perfectSound = usePracticePerfectSound({
+      perfectHits: practice.round.perfectHits,
+      roundId: practice.animationRound,
+    });
     const metronome = useMetronome(
       practice.tempo,
       practice.practiceClock,
@@ -350,7 +384,7 @@ async function mountPractice() {
       practice.startFlow.phase === "countdown" || practice.isPlaying,
       practice.getMetronomeTime,
     );
-    session = { ...practice, metronome, missSound };
+    session = { ...practice, metronome, missSound, perfectSound };
     return h(
       "div",
       null,
@@ -377,6 +411,7 @@ async function mountPractice() {
               onPlayAgain: () => {
                 metronome.prepare();
                 void missSound.prepare();
+                void perfectSound.prepare();
                 practice.playAgain();
               },
             }
@@ -386,6 +421,7 @@ async function mountPractice() {
               onStart: () => {
                 metronome.prepare();
                 void missSound.prepare();
+                void perfectSound.prepare();
                 practice.startFlow.start();
               },
             },
@@ -1180,10 +1216,9 @@ test("Play again resets once, preserves preferences, and enters a fresh countdow
 });
 
 test("practice UI stops animation and metronome, plays the fatal miss, and reuses audio on replay", async () => {
-  const fetchMock = mock.method(globalThis, "fetch", async () => ({
-    ok: true,
-    arrayBuffer: async () => new ArrayBuffer(0),
-  }));
+  const fetchMock = mock.method(globalThis, "fetch", async (url) =>
+    audioResponse(url),
+  );
   await act(async () => root.render(h(PracticeSession)));
   const start = [...host.querySelectorAll("button")].find(
     (button) => button.textContent === "Start",
@@ -1198,12 +1233,18 @@ test("practice UI stops animation and metronome, plays the fatal miss, and reuse
   assert.equal(stats[0].textContent, "0");
   assert.equal(stats[stats.length - 1].textContent, "-45");
   assert.equal(frames.size, 0);
-  const context = contexts[0];
+  const context = audioContextFor("metronome-kick.mp3");
   assert.ok(context.sources.length > 0);
   assert.ok(
     context.sources.every((source) => source.stopped && source.disconnected),
   );
-  const missContext = contexts[1];
+  const missContext = audioContextFor("miss-letter.mp3");
+  const perfectContext = audioContextFor("arcade-jingle-C.mp3");
+  assert.equal(
+    perfectContext.sources.length,
+    0,
+    "expiry cannot play the perfect jingle",
+  );
   assert.equal(missContext.sources.length, 3);
   assert.ok(
     missContext.sources.every((source) => !source.stopped),
@@ -1226,8 +1267,8 @@ test("practice UI stops animation and metronome, plays the fatal miss, and reuse
   await step(80 + (4 * 60000) / rainPacing.medium.bpm + 1);
   assert.equal(input.disabled, false);
   assert.equal(document.activeElement, input);
-  assert.equal(contexts.length, 2);
-  assert.equal(fetchMock.mock.callCount(), 2);
+  assert.equal(contexts.length, 3);
+  assert.equal(fetchMock.mock.callCount(), 3);
 });
 
 test("practice miss audio works with the metronome off and ignores correct timing grades", async () => {
@@ -1311,4 +1352,111 @@ test("delayed fatal expiry plays each resolved miss and ignores the accompanying
   assert.equal(contexts[0].sources.length, 3);
   await step(0);
   assert.equal(contexts[0].sources.length, 3);
+});
+
+test("only correct perfect hits retrigger the jingle, independently of the metronome", async () => {
+  await mountSingleLetterPractice();
+  await act(async () => {
+    await session.metronome.toggle();
+    await session.perfectSound.prepare();
+  });
+  const context = audioContextFor("arcade-jingle-C.mp3");
+  async function hitAt(offsetSeconds, letter = "a") {
+    const target = session.timeline.targets[0];
+    await step(
+      (target.hitTimeSeconds +
+        offsetSeconds -
+        session.practiceClock.current.getTime()) *
+        1000,
+    );
+    await practiceInput(letter);
+  }
+  await practiceInput("a"); // Early, not perfect.
+  await hitAt(0.06); // Great.
+  await hitAt(0.1); // Good.
+  await hitAt(0.2); // Late.
+  assert.equal(session.round.perfectHits, 0);
+  assert.equal(context.sources.length, 0);
+  await hitAt(0);
+  assert.equal(session.round.perfectHits, 1);
+  assert.equal(context.sources.length, 1);
+  const first = context.sources[0];
+  assert.equal(first.startTime, context.currentTime);
+  await hitAt(0);
+  assert.equal(session.round.perfectHits, 2);
+  assert.equal(first.stopped, true);
+  assert.equal(context.sources[1].startTime, context.currentTime);
+  await hitAt(0, "z"); // Wrong despite perfect timing.
+  assert.equal(session.round.perfectHits, 2);
+  assert.equal(context.sources.length, 2);
+  const expiring = session.timeline.targets[0];
+  await step(
+    (expiring.hitTimeSeconds +
+      0.401 -
+      session.practiceClock.current.getTime()) *
+      1000,
+  );
+  assert.equal(session.isGameOver, true);
+  await practiceInput("a");
+  assert.equal(context.sources.length, 2);
+  assert.equal(contexts.length, 1);
+  assert.equal(session.metronome.enabled, false);
+});
+
+test("a perfect followed by a wrong letter in one batch plays both effects", async () => {
+  await mountSingleLetterPractice();
+  await resizePracticeQueue(2);
+  await act(async () => {
+    await Promise.all([
+      session.missSound.prepare(),
+      session.perfectSound.prepare(),
+    ]);
+  });
+  await step(session.timeline.targets[0].hitTimeSeconds * 1000);
+  await practiceInput("az");
+  assertPracticeFeedback("miss", -15);
+  assert.equal(session.round.perfectHits, 1);
+  const perfectContext = audioContextFor("arcade-jingle-C.mp3");
+  const missContext = audioContextFor("miss-letter.mp3");
+  assert.equal(perfectContext.sources.length, 1);
+  assert.equal(missContext.sources.length, 1);
+  await practiceInput("zza");
+  assert.equal(session.isGameOver, true);
+  assert.equal(session.round.perfectHits, 1);
+  assert.equal(perfectContext.sources.length, 1);
+  assert.equal(missContext.sources.length, 3);
+});
+
+test("perfect playback resets and releases resources through restart, difficulty, and mode changes", async () => {
+  const fetchMock = mock.method(globalThis, "fetch", async (url) =>
+    audioResponse(url),
+  );
+  await mountSingleLetterPractice();
+  await act(async () => session.perfectSound.prepare());
+  const context = audioContextFor("arcade-jingle-C.mp3");
+  await step(session.timeline.targets[0].hitTimeSeconds * 1000);
+  await practiceInput("a");
+  const first = context.sources[0];
+  await act(async () => session.restart());
+  assert.equal(first.stopped, true);
+  assert.equal(session.round.perfectHits, 0);
+  await beginPractice();
+  await act(async () => session.perfectSound.prepare());
+  await step(session.timeline.targets[0].hitTimeSeconds * 1000);
+  await practiceInput("a");
+  assert.equal(context.sources.length, 2);
+  assert.equal(context.sources[1].startTime, context.currentTime);
+  assert.equal(context.decodeCalls, 1);
+  assert.equal(fetchMock.mock.callCount(), 1);
+  await act(async () =>
+    session.handleDifficultyChange({
+      difficultyLevel: "hard",
+      alphabetPool: "a",
+    }),
+  );
+  assert.equal(context.sources[1].stopped, true);
+  assert.equal(session.round.perfectHits, 0);
+  await act(async () => root.render(h("div", null, "music mode")));
+  assert.equal(context.state, "closed");
+  assert.equal(context.gains[0].disconnected, true);
 });

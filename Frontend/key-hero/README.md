@@ -19,17 +19,18 @@ Tests live in `test/`. Rule tests use Node's built-in runner and `scripts/load-t
 
 Practice timing has explicit owners:
 
-| Module                           | Responsibility                                                       |
-| -------------------------------- | -------------------------------------------------------------------- |
-| `game/practiceTempo.ts`          | Progression policy and continuous beat/time conversion               |
-| `game/practiceSchedule.ts`       | Immutable target IDs, spawn/arrival beats, and expiry identification |
-| `game/practiceMotion.ts`         | Pure visual sampling from scheduled targets                          |
-| `hooks/usePracticeClock.ts`      | Active elapsed practice time                                         |
-| `hooks/usePracticeSession.ts`    | Round coordination, current BPM, and resets                          |
-| `hooks/useMetronome.ts`          | Sample loading, audio resources, and scheduled beat playback         |
-| `hooks/usePracticeMissSound.ts`  | Independent miss-cue loading, scheduling, and round cleanup          |
-| `hooks/useLetterRain.ts`         | Layout measurements and applying sampled visual positions            |
-| `components/PracticeSession.tsx` | UI composition and BPM display                                       |
+| Module                                                              | Responsibility                                                       |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `game/practiceTempo.ts`                                             | Progression policy and continuous beat/time conversion               |
+| `game/practiceSchedule.ts`                                          | Immutable target IDs, spawn/arrival beats, and expiry identification |
+| `game/practiceMotion.ts`                                            | Pure visual sampling from scheduled targets                          |
+| `hooks/usePracticeClock.ts`                                         | Active elapsed practice time                                         |
+| `hooks/usePracticeSession.ts`                                       | Round coordination, current BPM, and resets                          |
+| `hooks/useMetronome.ts`                                             | Sample loading, audio resources, and scheduled beat playback         |
+| `hooks/usePracticeCueSound.ts`                                      | Shared cue loading, gain routing, playback, and round cleanup        |
+| `hooks/usePracticeMissSound.ts`, `hooks/usePracticePerfectSound.ts` | Fixed sample, volume, and playback policy for each result            |
+| `hooks/useLetterRain.ts`                                            | Layout measurements and applying sampled visual positions            |
+| `components/PracticeSession.tsx`                                    | UI composition and BPM display                                       |
 
 ## Session behavior
 
@@ -65,3 +66,9 @@ including the final Game Over miss. Correct early/late hits produce no miss cue.
 Miss playback works with the metronome off. Multiple misses are scheduled one
 after another without overlapping; replay, restart, difficulty changes, and
 mode switches cancel the previous round's cues. Audio failures do not block play.
+
+Correct perfect hits play `arcade-jingle-C.mp3`, independently of the metronome.
+Each new perfect restarts the jingle immediately; several perfects in one input
+batch trigger it once. Wrong letters never trigger the jingle, even at perfect
+timing. Each cue wrapper sets its own gain (currently 0.1) and shares playback
+and cleanup through `usePracticeCueSound`.
