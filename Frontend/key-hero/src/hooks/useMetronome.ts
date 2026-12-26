@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import type { PracticeClock } from "../game/practiceRound";
 import type { BeatTiming } from "../game/practiceTempo";
 import { createKick, scheduleBeatWindow } from "../audio/metronome";
-import kickUrl from "../assets/metronome-kick.wav";
+import kickUrl from "../assets/metronome-kick.mp3";
 
 export function useMetronome(
   timing: BeatTiming,
@@ -18,7 +18,7 @@ export function useMetronome(
   const [enabled, setEnabled] = useState(true);
   const [audioReady, setAudioReady] = useState(false);
   const [starting, setStarting] = useState(false);
-  const [volume, setVolume] = useState(0.4);
+  const [volume, setVolume] = useState(1);
   const [error, setError] = useState("");
 
   // Both Start and the metronome toggle must initialize audio from a user gesture.

@@ -8,6 +8,7 @@ import TypingInput from "./TypingInput";
 import { usePracticeSession } from "../hooks/usePracticeSession";
 import MetronomeControls from "./MetronomeControls";
 import { useMetronome } from "../hooks/useMetronome";
+import { usePracticeMissSound } from "../hooks/usePracticeMissSound";
 import SessionStartOverlay from "./SessionStartOverlay";
 
 export default function PracticeSession() {
@@ -31,6 +32,10 @@ export default function PracticeSession() {
     startFlow,
     getMetronomeTime,
   } = usePracticeSession();
+  const missSound = usePracticeMissSound({
+    resolvedMissCount: round.wrong + round.missed,
+    roundId: animationRound,
+  });
   const metronome = useMetronome(
     tempo,
     practiceClock,
@@ -99,6 +104,7 @@ export default function PracticeSession() {
             phase="gameOver"
             onPlayAgain={() => {
               metronome.prepare();
+              void missSound.prepare();
               playAgain();
             }}
           />
@@ -108,6 +114,7 @@ export default function PracticeSession() {
             countdown={startFlow.countdown}
             onStart={() => {
               metronome.prepare();
+              void missSound.prepare();
               startFlow.start();
             }}
           />

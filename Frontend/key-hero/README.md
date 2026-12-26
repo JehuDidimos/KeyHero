@@ -27,6 +27,7 @@ Practice timing has explicit owners:
 | `hooks/usePracticeClock.ts`      | Active elapsed practice time                                         |
 | `hooks/usePracticeSession.ts`    | Round coordination, current BPM, and resets                          |
 | `hooks/useMetronome.ts`          | Sample loading, audio resources, and scheduled beat playback         |
+| `hooks/usePracticeMissSound.ts`  | Independent miss-cue loading, scheduling, and round cleanup          |
 | `hooks/useLetterRain.ts`         | Layout measurements and applying sampled visual positions            |
 | `components/PracticeSession.tsx` | UI composition and BPM display                                       |
 
@@ -58,3 +59,9 @@ visible. Play again restores six lives, clears results, resets tempo and targets
 and starts the normal countdown, preserving difficulty and metronome preferences.
 Restart and difficulty changes return to Ready. The practice round rules own
 deductions and the terminal boundary; stats display the round's remaining lives.
+
+Wrong letters and unanswered targets play the bundled `miss-letter.mp3` cue,
+including the final Game Over miss. Correct early/late hits produce no miss cue.
+Miss playback works with the metronome off. Multiple misses are scheduled one
+after another without overlapping; replay, restart, difficulty changes, and
+mode switches cancel the previous round's cues. Audio failures do not block play.

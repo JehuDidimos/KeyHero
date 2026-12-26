@@ -24,7 +24,7 @@ async function moduleUrl(url) {
         );
         for (const match of outputText.matchAll(/from "([^"]+)"/g)) {
           let dependency;
-          if (/\.wav$/.test(match[1])) {
+          if (/\.(wav|mp3)$/.test(match[1])) {
             const assetUrl = new URL(match[1], url).href;
             dependency = `data:text/javascript;base64,${Buffer.from(`export default ${JSON.stringify(assetUrl)}`).toString("base64")}`;
           } else if (match[1].startsWith(".")) {

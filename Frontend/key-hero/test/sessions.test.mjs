@@ -26,6 +26,9 @@ const { default: PracticeSession } = await loadMountedModule(
 );
 const { rainPacing } = await loadMountedModule("game/rainPacing.ts");
 const { useMetronome } = await loadMountedModule("hooks/useMetronome.ts");
+const { usePracticeMissSound } = await loadMountedModule(
+  "hooks/usePracticeMissSound.ts",
+);
 const { createPracticeTempo } = await loadMountedModule(
   "game/practiceTempo.ts",
 );
@@ -336,6 +339,10 @@ test("explicit controls ref preserves button focus while leaving the field pause
 async function mountPractice() {
   function Harness() {
     const practice = usePracticeSession();
+    const missSound = usePracticeMissSound({
+      resolvedMissCount: practice.round.wrong + practice.round.missed,
+      roundId: practice.animationRound,
+    });
     const metronome = useMetronome(
       practice.tempo,
       practice.practiceClock,
@@ -343,7 +350,7 @@ async function mountPractice() {
       practice.startFlow.phase === "countdown" || practice.isPlaying,
       practice.getMetronomeTime,
     );
-    session = { ...practice, metronome };
+    session = { ...practice, metronome, missSound };
     return h(
       "div",
       null,
@@ -369,6 +376,7 @@ async function mountPractice() {
               phase: "gameOver",
               onPlayAgain: () => {
                 metronome.prepare();
+                void missSound.prepare();
                 practice.playAgain();
               },
             }
@@ -377,6 +385,7 @@ async function mountPractice() {
               countdown: session.startFlow.countdown,
               onStart: () => {
                 metronome.prepare();
+                void missSound.prepare();
                 practice.startFlow.start();
               },
             },
@@ -1170,7 +1179,7 @@ test("Play again resets once, preserves preferences, and enters a fresh countdow
   );
 });
 
-test("practice UI stops animation and metronome on Game Over and reuses audio on replay", async () => {
+test("practice UI stops animation and metronome, plays the fatal miss, and reuses audio on replay", async () => {
   const fetchMock = mock.method(globalThis, "fetch", async () => ({
     ok: true,
     arrayBuffer: async () => new ArrayBuffer(0),
@@ -1194,17 +1203,112 @@ test("practice UI stops animation and metronome on Game Over and reuses audio on
   assert.ok(
     context.sources.every((source) => source.stopped && source.disconnected),
   );
+  const missContext = contexts[1];
+  assert.equal(missContext.sources.length, 3);
+  assert.ok(
+    missContext.sources.every((source) => !source.stopped),
+    "Game Over permits the final miss cues to finish",
+  );
   const replay = [...host.querySelectorAll("button")].find(
     (button) => button.textContent === "Play again",
   );
   assert.equal(document.activeElement, replay);
   await act(async () => replay.click());
+  assert.ok(
+    missContext.sources.every(
+      (source) => source.stopped && source.disconnected,
+    ),
+    "replay cancels the previous round's cues",
+  );
   assert.equal(input.disabled, true);
   assert.doesNotMatch(host.textContent, /Game Over/);
   assert.equal(host.querySelector("#typing-result strong").textContent, "6");
   await step(80 + (4 * 60000) / rainPacing.medium.bpm + 1);
   assert.equal(input.disabled, false);
   assert.equal(document.activeElement, input);
-  assert.equal(contexts.length, 1);
-  assert.equal(fetchMock.mock.callCount(), 1);
+  assert.equal(contexts.length, 2);
+  assert.equal(fetchMock.mock.callCount(), 2);
+});
+
+test("practice miss audio works with the metronome off and ignores correct timing grades", async () => {
+  await mountSingleLetterPractice();
+  await act(async () => {
+    await session.metronome.toggle();
+    await session.missSound.prepare();
+  });
+  assert.equal(session.metronome.enabled, false);
+  const context = contexts[0];
+  await practiceInput("a"); // Correct early: no miss cue.
+  const perfect = session.timeline.targets[0];
+  await step(
+    (perfect.hitTimeSeconds - session.practiceClock.current.getTime()) * 1000,
+  );
+  await practiceInput("a");
+  const late = session.timeline.targets[0];
+  await step(
+    (late.hitTimeSeconds + 0.2 - session.practiceClock.current.getTime()) *
+      1000,
+  );
+  await practiceInput("a");
+  assert.equal(context.sources.length, 0);
+  assert.equal(session.round.lives, 4);
+  await practiceInput("z");
+  assert.equal(context.sources.length, 1);
+  const expiring = session.timeline.targets[0];
+  await step(
+    (expiring.hitTimeSeconds +
+      0.401 -
+      session.practiceClock.current.getTime()) *
+      1000,
+  );
+  assert.equal(session.isGameOver, true);
+  assert.equal(context.sources.length, 2);
+  assert.ok(context.sources.every((source) => !source.stopped));
+  await practiceInput("z");
+  await act(async () => session.metronome.changeVolume(0.5));
+  assert.equal(
+    context.sources.length,
+    2,
+    "ignored input and rerenders cannot replay a miss",
+  );
+  assert.equal(
+    contexts.length,
+    1,
+    "miss playback does not depend on metronome initialization",
+  );
+});
+
+test("mixed and fatal batches play one cue for each resolved miss", async () => {
+  await mountSingleLetterPractice();
+  await resizePracticeQueue(2);
+  await act(async () => session.missSound.prepare());
+  await step(session.timeline.targets[0].hitTimeSeconds * 1000);
+  await practiceInput("za");
+  assertPracticeFeedback("early", -5);
+  assert.equal(
+    contexts[0].sources.length,
+    1,
+    "a miss is audible even if the last character is correct",
+  );
+  await practiceInput("zzza");
+  assert.equal(session.isGameOver, true);
+  assert.equal(session.round.wrong, 3);
+  assert.equal(
+    contexts[0].sources.length,
+    3,
+    "characters ignored after the fatal result produce no cue",
+  );
+});
+
+test("delayed fatal expiry plays each resolved miss and ignores the accompanying input", async () => {
+  await mountSingleLetterPractice();
+  await resizePracticeQueue(4);
+  await act(async () => session.missSound.prepare());
+  const last = session.timeline.targets[3];
+  await practiceInput("z", last.hitTimeSeconds * 1000);
+  assert.equal(session.round.missed, 3);
+  assert.equal(session.round.wrong, 0);
+  assert.equal(contexts[0].sources.length, 3);
+  await step(0);
+  assert.equal(contexts[0].sources.length, 3);
 });

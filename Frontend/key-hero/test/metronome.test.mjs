@@ -35,15 +35,15 @@ test("Start initializes a default-enabled metronome without an off/on toggle", a
       JSON.stringify(pathToFileURL(require.resolve("react")).href),
     )
     .replace(
-      'import kickUrl from "../assets/metronome-kick.wav";',
-      'const kickUrl = "test-kick.wav";',
+      'import kickUrl from "../assets/metronome-kick.mp3";',
+      'const kickUrl = "test-kick.mp3";',
     )
     .replace('"../audio/metronome"', JSON.stringify(dataUrl(transpile(rules))));
   const { useMetronome } = await import(dataUrl(runnable));
   const contexts = [];
   let fetchCalls = 0;
   const sample = await readFile(
-    new URL("../src/assets/metronome-kick.wav", import.meta.url),
+    new URL("../src/assets/metronome-kick.mp3", import.meta.url),
   );
   const decodedBuffer = { duration: 1 };
   class MockAudioContext {
@@ -72,7 +72,7 @@ test("Start initializes a default-enabled metronome without an off/on toggle", a
   globalThis.AudioContext = MockAudioContext;
   globalThis.fetch = async (url) => {
     fetchCalls++;
-    assert.equal(url, "test-kick.wav");
+    assert.equal(url, "test-kick.mp3");
     return {
       ok: true,
       arrayBuffer: async () =>

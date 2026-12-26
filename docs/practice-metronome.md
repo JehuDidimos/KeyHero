@@ -1,7 +1,7 @@
 # Practice kick metronome
 
 Practice includes an optional metronome button and volume slider. The metronome is
-enabled by default, and audio starts only after the user's click. Default volume is 40%; the
+enabled by default, and audio starts only after the user's click. Default volume is 100%; the
 control changes only the metronome's gain, never system volume.
 
 `useMetronome` reads `PracticeClock.getTime()` to schedule each beat. A 25 ms
@@ -15,8 +15,8 @@ the shared timeline incorporates each increase without restarting beat phase.
 Changing the displayed BPM does not recreate the audio scheduler, cancel voices,
 or reload the kick. The count-in uses negative positions at the starting BPM.
 
-Each sound plays the supplied one-second stereo WAV in
-`src/assets/metronome-kick.wav`. The bundled sample is loaded and decoded once per
+Each sound plays the supplied sample in
+`src/assets/metronome-kick.mp3`. The bundled sample is loaded and decoded once per
 audio context, then reused for each beat. Beats 4, 8, 12, etc. are accented with
 a stronger gain; pitch, duration, and the original sample remain unchanged.
 The existing error control allows retrying if loading or decoding fails.
